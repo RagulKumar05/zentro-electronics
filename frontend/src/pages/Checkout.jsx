@@ -1,18 +1,18 @@
-
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
+import ProductImage from '../components/ProductImage'
+import { formatPrice } from '../constants/store'
 import {
   ArrowLeft,
   CreditCard,
   MapPin,
-  Package,
+  Minus,
+  Plus,
   ShoppingBag,
+  Trash2,
   XCircle,
 } from 'lucide-react'
-
-const money = (value) =>
-  Number(value || 0).toLocaleString('en-IN')
 
 function Checkout() {
   const navigate = useNavigate()
@@ -23,6 +23,7 @@ function Checkout() {
   const [selectedAddress, setSelectedAddress] = useState('')
   const [loading, setLoading] = useState(true)
   const [processing, setProcessing] = useState(false)
+  const [updatingItemId, setUpdatingItemId] = useState(null)
   const [paymentResult, setPaymentResult] = useState('')
   const [error, setError] = useState('')
 
@@ -56,15 +57,17 @@ function Checkout() {
         .eq('user_id', currentUser.id)
 
       if (cartError) {
-        setError(cartError.message)
-        setLoading(false)
+        if (mounted) {
+          setError(cartError.message)
+          setLoading(false)
+        }
         return
       }
 
       const productIds = (cartData || []).map((item) => item.product_id)
 
       if (productIds.length === 0) {
-        setItems([])
+        if (mounted) setItems([])
       } else {
         const { data: productData, error: productError } = await supabase
           .from('products')
@@ -72,14 +75,16 @@ function Checkout() {
           .in('id', productIds)
 
         if (productError) {
-          setError(productError.message)
-        } else {
-          const combined = (cartData || []).map((item) => ({
-            ...item,
-            product: (productData || []).find(
-              (product) => product.id === item.product_id
-            ),
-          })).filter((item) => item.product)
+          if (mounted) setError(productError.message)
+        } else if (mounted) {
+          const combined = (cartData || [])
+            .map((item) => ({
+              ...item,
+              product: (productData || []).find(
+                (product) => product.id === item.product_id
+              ),
+            }))
+            .filter((item) => item.product)
 
           setItems(combined)
         }
@@ -94,9 +99,9 @@ function Checkout() {
       if (!addressError && mounted) {
         setAddresses(addressData || [])
 
-        const defaultAddress = (addressData || []).find(
-          (address) => address.is_default
-        ) || addressData?.[0]
+        const defaultAddress =
+          (addressData || []).find((address) => address.is_default) ||
+          addressData?.[0]
 
         if (defaultAddress) {
           setSelectedAddress(String(defaultAddress.id))
@@ -133,17 +138,23 @@ function Checkout() {
     0
   )
 
+  const hasStockIssue = items.some(
+    (item) =>
+      Number(item.product?.stock || 0) <= 0 ||
+      item.quantity > Number(item.product?.stock || 0)
+  )
+
   const updateForm = (event) => {
     const { name, value } = event.target
     setForm((previous) => ({ ...previous, [name]: value }))
+    setError('')
   }
 
   const chooseAddress = (addressId) => {
     setSelectedAddress(addressId)
+    setError('')
 
-    const address = addresses.find(
-      (item) => String(item.id) === addressId
-    )
+    const address = addresses.find((item) => String(item.id) === addressId)
 
     if (address) {
       setForm({
@@ -155,6 +166,63 @@ function Checkout() {
         pincode: address.pincode || '',
       })
     }
+  }
+
+  const handleRemoveItem = async (itemId) => {
+    if (!user) return
+    setUpdatingItemId(itemId)
+    setError('')
+
+    const { error: deleteError } = await supabase
+      .from('cart_items')
+      .delete()
+      .eq('id', itemId)
+      .eq('user_id', user.id)
+
+    if (deleteError) {
+      setError(deleteError.message)
+    } else {
+      setItems((prev) => prev.filter((item) => item.id !== itemId))
+    }
+
+    setUpdatingItemId(null)
+  }
+
+  const handleUpdateQuantity = async (item, change) => {
+    if (!user) return
+    const nextQty = item.quantity + change
+    const maxStock = Number(item.product?.stock || 0)
+
+    if (nextQty <= 0) {
+      await handleRemoveItem(item.id)
+      return
+    }
+
+    if (nextQty > maxStock) {
+      setError(`Only ${maxStock} unit(s) of ${item.product.name} available.`)
+      return
+    }
+
+    setUpdatingItemId(item.id)
+    setError('')
+
+    const { error: updateError } = await supabase
+      .from('cart_items')
+      .update({ quantity: nextQty })
+      .eq('id', item.id)
+      .eq('user_id', user.id)
+
+    if (updateError) {
+      setError(updateError.message)
+    } else {
+      setItems((prev) =>
+        prev.map((row) =>
+          row.id === item.id ? { ...row, quantity: nextQty } : row
+        )
+      )
+    }
+
+    setUpdatingItemId(null)
   }
 
   const placeOrder = async (paymentSuccess) => {
@@ -171,6 +239,13 @@ function Checkout() {
       return
     }
 
+    if (hasStockIssue) {
+      setError(
+        'One or more items in your cart exceed available stock. Please adjust quantities or remove unavailable items.'
+      )
+      return
+    }
+
     if (
       !form.full_name.trim() ||
       !form.phone.trim() ||
@@ -183,17 +258,27 @@ function Checkout() {
       return
     }
 
+    if (!/^[0-9]{10}$/.test(form.phone.trim())) {
+      setError('Please enter a valid 10-digit mobile number.')
+      return
+    }
+
+    if (!/^[0-9]{6}$/.test(form.pincode.trim())) {
+      setError('Please enter a valid 6-digit PIN code.')
+      return
+    }
+
     setProcessing(true)
 
     const { data, error: orderError } = await supabase.rpc(
       'place_demo_order',
       {
-        p_shipping_name: form.full_name,
-        p_shipping_phone: form.phone,
-        p_shipping_address: form.address_line,
-        p_shipping_city: form.city,
-        p_shipping_state: form.state,
-        p_shipping_pincode: form.pincode,
+        p_shipping_name: form.full_name.trim(),
+        p_shipping_phone: form.phone.trim(),
+        p_shipping_address: form.address_line.trim(),
+        p_shipping_city: form.city.trim(),
+        p_shipping_state: form.state.trim(),
+        p_shipping_pincode: form.pincode.trim(),
         p_payment_success: paymentSuccess,
       }
     )
@@ -233,7 +318,7 @@ function Checkout() {
           <Link to="/" className="font-bold text-2xl text-blue-600">
             ZENTRO
           </Link>
-          <Link to="/" className="text-sm text-blue-600 flex gap-2 items-center">
+          <Link to="/" className="text-sm text-blue-600 flex gap-2 items-center font-semibold">
             <ArrowLeft size={17} /> Continue shopping
           </Link>
         </div>
@@ -248,14 +333,14 @@ function Checkout() {
         </p>
 
         {error && (
-          <div className="mt-5 bg-red-50 text-red-700 p-4 rounded-lg">
+          <div className="mt-5 bg-red-50 border border-red-200 text-red-700 p-4 rounded-lg text-sm">
             {error}
           </div>
         )}
 
         {paymentResult === 'failed' && (
           <div className="mt-5 bg-red-50 border border-red-200 text-red-700 p-4 rounded-lg flex gap-3">
-            <XCircle />
+            <XCircle className="shrink-0" />
             <div>
               <p className="font-semibold">Demo payment failed</p>
               <p className="text-sm">
@@ -268,7 +353,6 @@ function Checkout() {
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-7 mt-7">
           <section className="lg:col-span-2 space-y-6">
-
             <div className="bg-white rounded-xl p-5 sm:p-7 shadow-sm">
               <h2 className="font-bold text-lg flex items-center gap-2">
                 <MapPin className="text-blue-600" />
@@ -302,13 +386,13 @@ function Checkout() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-5">
                 {[
-                  ['full_name', 'Full Name'],
-                  ['phone', 'Phone Number'],
-                  ['address_line', 'Address'],
-                  ['city', 'City'],
-                  ['state', 'State'],
-                  ['pincode', 'PIN Code'],
-                ].map(([name, label]) => (
+                  ['full_name', 'Full Name', 'Enter full name', undefined],
+                  ['phone', 'Phone Number', '10-digit mobile number', 10],
+                  ['address_line', 'Address', 'House no., street, area', undefined],
+                  ['city', 'City', 'City', undefined],
+                  ['state', 'State', 'State', undefined],
+                  ['pincode', 'PIN Code', '6-digit PIN code', 6],
+                ].map(([name, label, placeholder, maxLen]) => (
                   <div
                     key={name}
                     className={name === 'address_line' ? 'sm:col-span-2' : ''}
@@ -320,6 +404,8 @@ function Checkout() {
                       name={name}
                       value={form[name]}
                       onChange={updateForm}
+                      placeholder={placeholder}
+                      maxLength={maxLen}
                       required
                       className="w-full border rounded-lg p-3 outline-none focus:border-blue-600"
                     />
@@ -338,43 +424,103 @@ function Checkout() {
                 <div className="text-center py-10">
                   <ShoppingBag className="mx-auto text-gray-300" size={45} />
                   <p className="text-gray-500 mt-3">Your cart is empty.</p>
-                  <Link to="/" className="text-blue-600 font-semibold mt-3 inline-block">
+                  <Link
+                    to="/"
+                    className="text-blue-600 font-semibold mt-3 inline-block"
+                  >
                     Browse products
                   </Link>
                 </div>
               ) : (
                 <div className="mt-5 space-y-4">
-                  {items.map((item) => (
-                    <div key={item.id} className="flex gap-4 border-b pb-4">
-                      <div className="w-20 h-20 bg-gray-50 rounded-lg flex items-center justify-center shrink-0">
-                        {item.product.image_url ? (
-                          <img
+                  {items.map((item) => {
+                    const availableStock = Number(item.product.stock || 0)
+                    const outOfStock = availableStock <= 0
+                    const exceedsStock = !outOfStock && item.quantity > availableStock
+
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex flex-wrap sm:flex-nowrap gap-4 border-b pb-4 last:border-0"
+                      >
+                        <div className="w-20 h-20 bg-gray-50 rounded-lg flex items-center justify-center shrink-0 p-2">
+                          <ProductImage
                             src={item.product.image_url}
                             alt={item.product.name}
-                            className="w-full h-full object-contain p-2"
+                            className="w-full h-full object-contain"
+                            iconSize={24}
                           />
-                        ) : (
-                          <Package className="text-gray-300" />
-                        )}
-                      </div>
+                        </div>
 
-                      <div className="flex-1">
-                        <p className="font-semibold text-[#172337]">
-                          {item.product.name}
-                        </p>
-                        <p className="text-xs text-gray-500 mt-1">
-                          {item.product.brand}
-                        </p>
-                        <p className="text-sm mt-2">
-                          ₹{money(item.product.offer_price)} × {item.quantity}
+                        <div className="flex-1 min-w-0">
+                          <p className="font-semibold text-[#172337]">
+                            {item.product.name}
+                          </p>
+                          <p className="text-xs text-gray-500 mt-1">
+                            {item.product.brand}
+                          </p>
+                          <p className="text-sm mt-2">
+                            ₹{formatPrice(item.product.offer_price)} × {item.quantity}
+                          </p>
+
+                          {outOfStock && (
+                            <p className="text-xs text-red-600 font-semibold mt-1">
+                              Out of stock — remove this item to proceed
+                            </p>
+                          )}
+                          {exceedsStock && (
+                            <p className="text-xs text-amber-600 font-semibold mt-1">
+                              Only {availableStock} unit(s) in stock
+                            </p>
+                          )}
+
+                          <div className="flex items-center gap-3 mt-3">
+                            <div className="flex items-center border rounded-lg">
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateQuantity(item, -1)}
+                                disabled={updatingItemId === item.id || processing}
+                                className="p-1.5 hover:bg-gray-100 disabled:opacity-40"
+                                aria-label="Decrease quantity"
+                              >
+                                <Minus size={14} />
+                              </button>
+                              <span className="px-2.5 text-xs font-semibold">
+                                {item.quantity}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateQuantity(item, 1)}
+                                disabled={
+                                  updatingItemId === item.id ||
+                                  processing ||
+                                  outOfStock ||
+                                  item.quantity >= availableStock
+                                }
+                                className="p-1.5 hover:bg-gray-100 disabled:opacity-40"
+                                aria-label="Increase quantity"
+                              >
+                                <Plus size={14} />
+                              </button>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveItem(item.id)}
+                              disabled={updatingItemId === item.id || processing}
+                              className="text-red-500 hover:text-red-700 text-xs font-medium flex items-center gap-1"
+                            >
+                              <Trash2 size={14} /> Remove
+                            </button>
+                          </div>
+                        </div>
+
+                        <p className="font-bold">
+                          ₹{formatPrice(Number(item.product.offer_price) * item.quantity)}
                         </p>
                       </div>
-
-                      <p className="font-bold">
-                        ₹{money(Number(item.product.offer_price) * item.quantity)}
-                      </p>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               )}
             </div>
@@ -392,17 +538,17 @@ function Checkout() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-5">
                 <button
-                  disabled={processing || items.length === 0}
+                  disabled={processing || items.length === 0 || hasStockIssue}
                   onClick={() => placeOrder(true)}
-                  className="bg-green-600 text-white rounded-lg p-4 font-bold hover:bg-green-700 disabled:opacity-50"
+                  className="bg-green-600 text-white rounded-lg p-4 font-bold hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {processing ? 'Processing...' : 'Simulate Payment Success'}
                 </button>
 
                 <button
-                  disabled={processing || items.length === 0}
+                  disabled={processing || items.length === 0 || hasStockIssue}
                   onClick={() => placeOrder(false)}
-                  className="bg-red-50 text-red-700 border border-red-200 rounded-lg p-4 font-bold hover:bg-red-100 disabled:opacity-50"
+                  className="bg-red-50 text-red-700 border border-red-200 rounded-lg p-4 font-bold hover:bg-red-100 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Simulate Payment Failure
                 </button>
@@ -414,8 +560,10 @@ function Checkout() {
             <h2 className="font-bold text-lg">Order Summary</h2>
 
             <div className="flex justify-between mt-6 text-sm text-gray-600">
-              <span>Items ({items.reduce((sum, item) => sum + item.quantity, 0)})</span>
-              <span>₹{money(subtotal)}</span>
+              <span>
+                Items ({items.reduce((sum, item) => sum + item.quantity, 0)})
+              </span>
+              <span>₹{formatPrice(subtotal)}</span>
             </div>
 
             <div className="flex justify-between mt-3 text-sm text-gray-600">
@@ -427,7 +575,7 @@ function Checkout() {
 
             <div className="flex justify-between font-bold text-lg">
               <span>Total</span>
-              <span className="text-blue-700">₹{money(subtotal)}</span>
+              <span className="text-blue-700">₹{formatPrice(subtotal)}</span>
             </div>
 
             <p className="text-xs text-gray-400 mt-4">

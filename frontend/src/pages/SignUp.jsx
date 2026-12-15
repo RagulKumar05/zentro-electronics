@@ -6,10 +6,13 @@ import {
     Mail,
     Phone,
     Lock,
+    Eye,
+    EyeOff,
     ArrowLeft,
 } from 'lucide-react'
 import logo from '../assets/images/zentro_logo.png'
 import { supabase } from '../supabaseClient'
+import { getAuthRedirectUrl } from '../constants/store'
 
 function SignUp() {
     const [formData, setFormData] = useState({
@@ -23,6 +26,8 @@ function SignUp() {
     const [message, setMessage] = useState('')
     const [messageType, setMessageType] = useState('info')
     const [loading, setLoading] = useState(false)
+    const [showPassword, setShowPassword] = useState(false)
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false)
 
     const handleChange = (e) => {
         setFormData({
@@ -35,6 +40,18 @@ function SignUp() {
 
     const handleSubmit = async (e) => {
         e.preventDefault()
+
+        if (!formData.fullName.trim() || formData.fullName.trim().length < 2) {
+            setMessage('Please enter your full name.')
+            setMessageType('error')
+            return
+        }
+
+        if (!/^[0-9]{10}$/.test(formData.phone.trim())) {
+            setMessage('Please enter a valid 10-digit mobile number.')
+            setMessageType('error')
+            return
+        }
 
         if (formData.password.length < 8) {
             setMessage('Password must contain at least 8 characters.')
@@ -56,9 +73,10 @@ function SignUp() {
                 email: formData.email.trim(),
                 password: formData.password,
                 options: {
+                    emailRedirectTo: getAuthRedirectUrl('/signin'),
                     data: {
                         full_name: formData.fullName.trim(),
-                        phone: formData.phone,
+                        phone: formData.phone.trim(),
                     },
                 },
             })
@@ -209,15 +227,23 @@ function SignUp() {
                             />
 
                             <input
-                                type="password"
+                                type={showPassword ? 'text' : 'password'}
                                 name="password"
                                 value={formData.password}
                                 onChange={handleChange}
-                                placeholder="Create a password"
+                                placeholder="Create a password (min. 8 characters)"
                                 minLength={8}
                                 required
-                                className="w-full border border-gray-300 rounded-lg pl-10 pr-4 py-3 outline-none focus:border-blue-600"
+                                className="w-full border border-gray-300 rounded-lg pl-10 pr-10 py-3 outline-none focus:border-blue-600"
                             />
+                            <button
+                                type="button"
+                                onClick={() => setShowPassword((prev) => !prev)}
+                                className="absolute right-3 top-3 text-gray-400 hover:text-blue-600"
+                                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                            >
+                                {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+                            </button>
                         </div>
                     </div>
 
@@ -233,14 +259,22 @@ function SignUp() {
                             />
 
                             <input
-                                type="password"
+                                type={showConfirmPassword ? 'text' : 'password'}
                                 name="confirmPassword"
                                 value={formData.confirmPassword}
                                 onChange={handleChange}
                                 placeholder="Confirm your password"
                                 required
-                                className="w-full border border-gray-300 rounded-lg pl-10 pr-4 py-3 outline-none focus:border-blue-600"
+                                className="w-full border border-gray-300 rounded-lg pl-10 pr-10 py-3 outline-none focus:border-blue-600"
                             />
+                            <button
+                                type="button"
+                                onClick={() => setShowConfirmPassword((prev) => !prev)}
+                                className="absolute right-3 top-3 text-gray-400 hover:text-blue-600"
+                                aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                            >
+                                {showConfirmPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+                            </button>
                         </div>
                     </div>
 

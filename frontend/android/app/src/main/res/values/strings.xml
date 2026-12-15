@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ZENTRO Electronics</string>
+    <string name="title_activity_main">ZENTRO Electronics</string>
+    <string name="package_name">com.zentro.electronics</string>
+    <string name="custom_url_scheme">com.zentro.electronics</string>
+</resources>
