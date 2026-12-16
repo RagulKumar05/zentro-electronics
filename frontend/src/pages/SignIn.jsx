@@ -30,16 +30,18 @@ function SignIn() {
     try {
       const rememberedEmail =
         window.localStorage.getItem(REMEMBERED_EMAIL_KEY) || ''
+      const rememberFlag =
+        window.localStorage.getItem(REMEMBER_ME_KEY) !== 'false'
       return {
         email: rememberedEmail,
         password: '',
-        rememberMe: Boolean(rememberedEmail),
+        rememberMe: rememberFlag,
       }
     } catch {
       return {
         email: '',
         password: '',
-        rememberMe: false,
+        rememberMe: true,
       }
     }
   })
@@ -47,9 +49,7 @@ function SignIn() {
   useEffect(() => {
     let mounted = true
 
-    const checkExistingSession = async () => {
-      const { data } = await supabase.auth.getSession()
-      const user = data?.session?.user
+    const redirectForUser = async (user) => {
       if (!user || !mounted) return
 
       const { data: roleData } = await supabase
@@ -58,15 +58,42 @@ function SignIn() {
         .eq('user_id', user.id)
         .maybeSingle()
 
-      if (mounted && roleData?.role === 'admin') {
-        navigate('/admin', { replace: true })
+      if (!mounted) return
+
+      const isAdmin = roleData?.role === 'admin'
+
+      try {
+        if (!isAdmin && user.email) {
+          window.localStorage.setItem(REMEMBER_ME_KEY, 'true')
+          window.localStorage.setItem(REMEMBERED_EMAIL_KEY, user.email)
+        }
+      } catch {
+        // Ignore storage errors
+      }
+
+      navigate(isAdmin ? '/admin' : '/', { replace: true })
+    }
+
+    const checkExistingSession = async () => {
+      const { data } = await supabase.auth.getSession()
+      if (data?.session?.user) {
+        await redirectForUser(data.session.user)
       }
     }
 
     checkExistingSession()
 
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user && mounted) {
+        redirectForUser(session.user)
+      }
+    })
+
     return () => {
       mounted = false
+      subscription.unsubscribe()
       if (redirectTimerRef.current) {
         clearTimeout(redirectTimerRef.current)
       }

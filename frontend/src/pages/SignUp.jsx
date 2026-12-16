@@ -1,6 +1,6 @@
 
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import {
     UserRound,
     Mail,
@@ -11,10 +11,11 @@ import {
     ArrowLeft,
 } from 'lucide-react'
 import logo from '../assets/images/zentro_logo.png'
-import { supabase } from '../supabaseClient'
+import { REMEMBERED_EMAIL_KEY, REMEMBER_ME_KEY, supabase } from '../supabaseClient'
 import { getAuthRedirectUrl } from '../constants/store'
 
 function SignUp() {
+    const navigate = useNavigate()
     const [formData, setFormData] = useState({
         fullName: '',
         email: '',
@@ -28,6 +29,32 @@ function SignUp() {
     const [loading, setLoading] = useState(false)
     const [showPassword, setShowPassword] = useState(false)
     const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+
+    useEffect(() => {
+        let mounted = true
+
+        const redirectIfSignedIn = async () => {
+            const { data } = await supabase.auth.getSession()
+            const user = data?.session?.user
+            if (!user || !mounted) return
+
+            const { data: roleData } = await supabase
+                .from('user_roles')
+                .select('role')
+                .eq('user_id', user.id)
+                .maybeSingle()
+
+            if (mounted) {
+                navigate(roleData?.role === 'admin' ? '/admin' : '/', { replace: true })
+            }
+        }
+
+        redirectIfSignedIn()
+
+        return () => {
+            mounted = false
+        }
+    }, [navigate])
 
     const handleChange = (e) => {
         setFormData({
@@ -69,8 +96,16 @@ function SignUp() {
         setMessage('')
 
         try {
+            const trimmedEmail = formData.email.trim()
+            try {
+                window.localStorage.setItem(REMEMBER_ME_KEY, 'true')
+                window.localStorage.setItem(REMEMBERED_EMAIL_KEY, trimmedEmail)
+            } catch {
+                // Ignore storage errors
+            }
+
             const { data, error } = await supabase.auth.signUp({
-                email: formData.email.trim(),
+                email: trimmedEmail,
                 password: formData.password,
                 options: {
                     emailRedirectTo: getAuthRedirectUrl('/signin'),
@@ -87,11 +122,14 @@ function SignUp() {
 
             if (data.user && data.session) {
                 setMessage(
-                    'Your ZENTRO account has been created successfully!'
+                    'Your ZENTRO account has been created! Signing you in...'
                 )
+                setMessageType('success')
+                navigate('/', { replace: true })
+                return
             } else {
                 setMessage(
-                    'Registration successful! Please check your email and verify your account before signing in.'
+                    'Registration successful! Open the verification link sent to your email once — after verifying, you will stay signed in automatically.'
                 )
             }
 

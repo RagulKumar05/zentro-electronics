@@ -119,6 +119,19 @@ export function useStorefront() {
     }
 
     const loadData = async () => {
+      const sessionPromise = supabase.auth.getSession().then(async ({ data }) => {
+        const sessionUser = data?.session?.user || null
+        initialUserId = sessionUser?.id || null
+        initialResolved = true
+
+        if (!mounted) return
+
+        setCurrentUser(sessionUser)
+        if (sessionUser) {
+          await loadUserExtras(sessionUser.id)
+        }
+      })
+
       const [{ data: productData, error: productError }, { data: reviewData }] =
         await Promise.all([
           supabase
@@ -127,6 +140,7 @@ export function useStorefront() {
             .gt('stock', 0)
             .order('created_at', { ascending: false }),
           supabase.from('reviews').select('product_id, rating'),
+          sessionPromise,
         ])
 
       if (mounted) {
@@ -156,21 +170,6 @@ export function useStorefront() {
         }
 
         setLoadingProducts(false)
-      }
-
-      const { data: authData } = await supabase.auth.getUser()
-      const user = authData?.user || null
-      initialUserId = user?.id || null
-      initialResolved = true
-
-      if (!mounted) return
-
-      if (user) {
-        await loadUserExtras(user.id)
-      }
-
-      if (mounted) {
-        setCurrentUser(user)
       }
     }
 
