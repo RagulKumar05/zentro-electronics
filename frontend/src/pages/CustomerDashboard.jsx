@@ -502,27 +502,45 @@ function CustomerDashboard({ user }) {
 
                         {order.items?.length > 0 && (
                           <div className="space-y-2.5">
-                            {order.items.map((item) => (
-                              <div
-                                key={item.id}
-                                className="flex flex-wrap items-center justify-between gap-3 text-sm bg-gray-50 rounded-lg px-3.5 py-2.5"
-                              >
-                                <div className="min-w-0">
-                                  <Link
-                                    to={`/product/${item.product_id}`}
-                                    className="font-semibold text-[#172337] hover:text-blue-600"
-                                  >
-                                    {item.product_name}
-                                  </Link>
-                                  <p className="text-xs text-gray-500">
-                                    Qty: {item.quantity} × ₹{formatPrice(item.price)}
-                                  </p>
+                            {order.items.map((item) => {
+                              const qty = Math.max(1, Number(item.quantity || 1))
+                              const lineSubtotal = Number(
+                                item.subtotal ??
+                                  Number(item.unit_price ?? item.price ?? 0) * qty
+                              )
+                              const unitPrice = Number(
+                                item.unit_price ?? item.price ?? lineSubtotal / qty
+                              )
+
+                              return (
+                                <div
+                                  key={item.id}
+                                  className="flex flex-wrap items-center justify-between gap-3 text-sm bg-gray-50 rounded-lg px-3.5 py-2.5"
+                                >
+                                  <div className="min-w-0">
+                                    {item.product_id ? (
+                                      <Link
+                                        to={`/product/${item.product_id}`}
+                                        className="font-semibold text-[#172337] hover:text-blue-600"
+                                      >
+                                        {item.product_name}
+                                      </Link>
+                                    ) : (
+                                      <p className="font-semibold text-[#172337]">
+                                        {item.product_name}
+                                      </p>
+                                    )}
+                                    <p className="text-xs text-gray-500">
+                                      {item.product_brand ? `${item.product_brand} · ` : ''}
+                                      Qty: {qty} × ₹{formatPrice(unitPrice)}
+                                    </p>
+                                  </div>
+                                  <span className="font-semibold text-[#172337]">
+                                    ₹{formatPrice(lineSubtotal)}
+                                  </span>
                                 </div>
-                                <span className="font-semibold text-[#172337]">
-                                  ₹{formatPrice(Number(item.price) * Number(item.quantity))}
-                                </span>
-                              </div>
-                            ))}
+                              )
+                            })}
                           </div>
                         )}
 
