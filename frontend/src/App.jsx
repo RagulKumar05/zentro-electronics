@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   BrowserRouter,
   Routes,
@@ -29,6 +29,7 @@ import ProductCard from './components/ProductCard'
 import CartDrawer from './components/CartDrawer'
 import StoreFooter from './components/StoreFooter'
 import { useStorefront } from './hooks/useStorefront'
+import { addOrSetCartItemForDirectBuy } from './utils/cartActions'
 import {
   DEPARTMENTS,
   formatPrice,
@@ -52,6 +53,8 @@ import {
   Smartphone,
   Download,
   ShieldCheck,
+  SlidersHorizontal,
+  Zap,
 } from 'lucide-react'
 
 const NoticeBanner = ({ notice, onClose }) => {
@@ -97,8 +100,11 @@ function HomePage() {
     setCartOpen,
     cartLoading,
     cartActionId,
+    buyActionId,
+    reviewStatsByProduct,
     handleWishlist,
     handleAddToCart,
+    handleBuyNow,
     updateCartQuantity,
     removeCartItem,
   } = useStorefront()
@@ -288,8 +294,11 @@ function HomePage() {
                 isSaved={wishlistIds.includes(product.id)}
                 wishlistLoading={wishlistLoadingId === product.id}
                 cartLoading={cartActionId === product.id}
+                buyLoading={buyActionId === product.id}
+                ratingStats={reviewStatsByProduct[product.id]}
                 onToggleWishlist={handleWishlist}
                 onAddToCart={handleAddToCart}
+                onBuyNow={handleBuyNow}
               />
             ))}
           </div>
@@ -388,9 +397,22 @@ function HomePage() {
    DEPARTMENT PRODUCTS PAGE
 ========================================================= */
 
+const PRICE_RANGE_OPTIONS = [
+  { id: 'all', label: 'All Prices', min: null, max: null },
+  { id: 'under-2000', label: 'Under ₹2,000', min: null, max: 1999 },
+  { id: '2000-10000', label: '₹2,000 – ₹10,000', min: 2000, max: 10000 },
+  { id: '10000-25000', label: '₹10,000 – ₹25,000', min: 10000, max: 25000 },
+  { id: 'above-25000', label: 'Above ₹25,000', min: 25001, max: null },
+]
+
 function DepartmentPage() {
   const { category } = useParams()
   const decodedCategory = decodeURIComponent(category || '')
+  return <DepartmentPageContent key={decodedCategory} decodedCategory={decodedCategory} />
+}
+
+function DepartmentPageContent({ decodedCategory }) {
+  const navigate = useNavigate()
 
   const {
     products,
@@ -409,13 +431,25 @@ function DepartmentPage() {
     setCartOpen,
     cartLoading,
     cartActionId,
+    buyActionId,
+    reviewStatsByProduct,
     handleWishlist,
     handleAddToCart,
+    handleBuyNow,
     updateCartQuantity,
     removeCartItem,
   } = useStorefront()
 
   const [searchTerm, setSearchTerm] = useState('')
+  const [selectedBrands, setSelectedBrands] = useState([])
+  const [priceRange, setPriceRange] = useState('all')
+  const [minPrice, setMinPrice] = useState('')
+  const [maxPrice, setMaxPrice] = useState('')
+  const [minDiscount, setMinDiscount] = useState(0)
+  const [minRating, setMinRating] = useState(0)
+  const [inStockOnly, setInStockOnly] = useState(false)
+  const [sortBy, setSortBy] = useState('featured')
+  const [showMobileFilters, setShowMobileFilters] = useState(false)
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -425,19 +459,331 @@ function DepartmentPage() {
     (dept) => dept.name.toLowerCase() === decodedCategory.toLowerCase()
   )
 
-  const departmentProducts = products.filter((product) => {
-    const matchesCategory =
-      product.category?.toLowerCase() === decodedCategory.toLowerCase()
-    if (!matchesCategory) return false
+  const categoryProducts = useMemo(
+    () =>
+      products.filter(
+        (product) =>
+          product.category?.toLowerCase() === decodedCategory.toLowerCase()
+      ),
+    [products, decodedCategory]
+  )
 
-    const search = searchTerm.trim().toLowerCase()
-    if (!search) return true
+  const brandOptions = useMemo(() => {
+    const counts = new Map()
+    for (const product of categoryProducts) {
+      const brandName = (product.brand || 'ZENTRO').trim()
+      counts.set(brandName, (counts.get(brandName) || 0) + 1)
+    }
+    return [...counts.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([name, count]) => ({ name, count }))
+  }, [categoryProducts])
 
-    return (
-      product.name?.toLowerCase().includes(search) ||
-      product.brand?.toLowerCase().includes(search)
+  const toggleBrand = (brandName) => {
+    setSelectedBrands((prev) =>
+      prev.includes(brandName)
+        ? prev.filter((item) => item !== brandName)
+        : [...prev, brandName]
     )
-  })
+  }
+
+  const handleSelectPricePreset = (presetId) => {
+    setPriceRange(presetId)
+    setMinPrice('')
+    setMaxPrice('')
+  }
+
+  const handleCustomPriceChange = (type, value) => {
+    setPriceRange('custom')
+    if (type === 'min') setMinPrice(value)
+    else setMaxPrice(value)
+  }
+
+  const clearAllFilters = () => {
+    setSearchTerm('')
+    setSelectedBrands([])
+    setPriceRange('all')
+    setMinPrice('')
+    setMaxPrice('')
+    setMinDiscount(0)
+    setMinRating(0)
+    setInStockOnly(false)
+    setSortBy('featured')
+  }
+
+  const hasCustomPrice = minPrice.trim() !== '' || maxPrice.trim() !== ''
+  const activeFilterCount =
+    selectedBrands.length +
+    (priceRange !== 'all' || hasCustomPrice ? 1 : 0) +
+    (minDiscount > 0 ? 1 : 0) +
+    (minRating > 0 ? 1 : 0) +
+    (inStockOnly ? 1 : 0)
+
+  const departmentProducts = useMemo(() => {
+    const search = searchTerm.trim().toLowerCase()
+    const preset = PRICE_RANGE_OPTIONS.find((opt) => opt.id === priceRange)
+    const effectiveMin =
+      minPrice.trim() !== '' ? Number(minPrice) : (preset?.min ?? null)
+    const effectiveMax =
+      maxPrice.trim() !== '' ? Number(maxPrice) : (preset?.max ?? null)
+
+    const filtered = categoryProducts.filter((product) => {
+      if (search) {
+        const matchesSearch =
+          product.name?.toLowerCase().includes(search) ||
+          product.brand?.toLowerCase().includes(search)
+        if (!matchesSearch) return false
+      }
+
+      if (selectedBrands.length > 0) {
+        const brandName = (product.brand || 'ZENTRO').trim()
+        if (!selectedBrands.includes(brandName)) return false
+      }
+
+      const offerPrice = Number(product.offer_price || 0)
+      if (effectiveMin !== null && !Number.isNaN(effectiveMin) && offerPrice < effectiveMin) {
+        return false
+      }
+      if (effectiveMax !== null && !Number.isNaN(effectiveMax) && offerPrice > effectiveMax) {
+        return false
+      }
+
+      if (minDiscount > 0 && getDiscount(product.mrp, product.offer_price) < minDiscount) {
+        return false
+      }
+
+      if (minRating > 0) {
+        const rating = reviewStatsByProduct[product.id]?.avg || 0
+        if (rating < minRating) return false
+      }
+
+      if (inStockOnly && Number(product.stock || 0) <= 0) {
+        return false
+      }
+
+      return true
+    })
+
+    if (sortBy === 'price-asc') {
+      return [...filtered].sort(
+        (a, b) => Number(a.offer_price || 0) - Number(b.offer_price || 0)
+      )
+    }
+    if (sortBy === 'price-desc') {
+      return [...filtered].sort(
+        (a, b) => Number(b.offer_price || 0) - Number(a.offer_price || 0)
+      )
+    }
+    if (sortBy === 'discount-desc') {
+      return [...filtered].sort(
+        (a, b) =>
+          getDiscount(b.mrp, b.offer_price) - getDiscount(a.mrp, a.offer_price)
+      )
+    }
+    if (sortBy === 'rating-desc') {
+      return [...filtered].sort(
+        (a, b) =>
+          (reviewStatsByProduct[b.id]?.avg || 0) -
+          (reviewStatsByProduct[a.id]?.avg || 0)
+      )
+    }
+    return filtered
+  }, [
+    categoryProducts,
+    searchTerm,
+    selectedBrands,
+    priceRange,
+    minPrice,
+    maxPrice,
+    minDiscount,
+    minRating,
+    inStockOnly,
+    sortBy,
+    reviewStatsByProduct,
+  ])
+
+  const renderFiltersPanel = () => (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h2 className="font-bold text-base text-[#172337] flex items-center gap-2">
+          <SlidersHorizontal size={17} className="text-blue-600" />
+          Filter Products
+        </h2>
+        {(activeFilterCount > 0 || searchTerm) && (
+          <button
+            type="button"
+            onClick={clearAllFilters}
+            className="text-xs font-semibold text-blue-600 hover:underline"
+          >
+            Reset All
+          </button>
+        )}
+      </div>
+
+      {/* Category Switcher */}
+      <div className="border-t border-gray-100 pt-4">
+        <p className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2.5">
+          Category
+        </p>
+        <select
+          aria-label="Filter by Category"
+          value={departmentInfo?.name || decodedCategory}
+          onChange={(e) =>
+            navigate(`/department/${encodeURIComponent(e.target.value)}`)
+          }
+          className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm text-[#172337] bg-white focus:outline-none focus:border-blue-600"
+        >
+          {DEPARTMENTS.map((dept) => (
+            <option key={dept.name} value={dept.name}>
+              {dept.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Brand Filter */}
+      <div className="border-t border-gray-100 pt-4">
+        <div className="flex items-center justify-between mb-2.5">
+          <p className="text-xs font-bold uppercase tracking-wider text-gray-500">
+            Brand
+          </p>
+          {selectedBrands.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSelectedBrands([])}
+              className="text-xs text-blue-600 hover:underline"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+        {brandOptions.length === 0 ? (
+          <p className="text-xs text-gray-400">No brands available</p>
+        ) : (
+          <div className="space-y-2">
+            {brandOptions.map(({ name, count }) => (
+              <label
+                key={name}
+                className="flex items-center justify-between gap-2 text-sm text-gray-700 cursor-pointer hover:text-[#172337]"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <input
+                    type="checkbox"
+                    checked={selectedBrands.includes(name)}
+                    onChange={() => toggleBrand(name)}
+                    className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  <span className="truncate">{name}</span>
+                </span>
+                <span className="text-xs text-gray-400">({count})</span>
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Price Range Filter */}
+      <div className="border-t border-gray-100 pt-4">
+        <p className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2.5">
+          Price Range
+        </p>
+        <div className="space-y-2">
+          {PRICE_RANGE_OPTIONS.map((option) => (
+            <label
+              key={option.id}
+              className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer hover:text-[#172337]"
+            >
+              <input
+                type="radio"
+                name="department-price-range"
+                checked={priceRange === option.id && !hasCustomPrice}
+                onChange={() => handleSelectPricePreset(option.id)}
+                className="border-gray-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span>{option.label}</span>
+            </label>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 mt-3">
+          <div>
+            <label className="block text-[11px] text-gray-500 mb-1">
+              Min ₹
+            </label>
+            <input
+              type="number"
+              min="0"
+              placeholder="0"
+              value={minPrice}
+              onChange={(e) => handleCustomPriceChange('min', e.target.value)}
+              className="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:border-blue-600"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] text-gray-500 mb-1">
+              Max ₹
+            </label>
+            <input
+              type="number"
+              min="0"
+              placeholder="Any"
+              value={maxPrice}
+              onChange={(e) => handleCustomPriceChange('max', e.target.value)}
+              className="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:border-blue-600"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Discount Filter */}
+      <div className="border-t border-gray-100 pt-4">
+        <p className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2.5">
+          Discount
+        </p>
+        <select
+          aria-label="Filter by Discount"
+          value={minDiscount}
+          onChange={(e) => setMinDiscount(Number(e.target.value))}
+          className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm text-[#172337] bg-white focus:outline-none focus:border-blue-600"
+        >
+          <option value={0}>Any Discount</option>
+          <option value={10}>10% off or more</option>
+          <option value={20}>20% off or more</option>
+          <option value={30}>30% off or more</option>
+        </select>
+      </div>
+
+      {/* Customer Rating Filter */}
+      <div className="border-t border-gray-100 pt-4">
+        <p className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2.5">
+          Customer Rating
+        </p>
+        <select
+          aria-label="Filter by Customer Rating"
+          value={minRating}
+          onChange={(e) => setMinRating(Number(e.target.value))}
+          className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm text-[#172337] bg-white focus:outline-none focus:border-blue-600"
+        >
+          <option value={0}>All Ratings</option>
+          <option value={4}>4★ &amp; above</option>
+          <option value={3}>3★ &amp; above</option>
+        </select>
+      </div>
+
+      {/* Availability Filter */}
+      <div className="border-t border-gray-100 pt-4">
+        <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={inStockOnly}
+            onChange={(e) => setInStockOnly(e.target.checked)}
+            className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+          />
+          <span>In Stock Only</span>
+        </label>
+      </div>
+    </div>
+  )
 
   return (
     <div className="min-h-screen bg-[#F1F3F6] flex flex-col">
@@ -477,63 +823,186 @@ function DepartmentPage() {
             </p>
           </div>
 
-          <div className="text-sm font-semibold text-blue-700 bg-blue-50 px-4 py-2 rounded-lg">
-            {loadingProducts
-              ? 'Loading...'
-              : `${departmentProducts.length} ${
-                  departmentProducts.length === 1 ? 'product' : 'products'
-                }`}
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="text-sm font-semibold text-blue-700 bg-blue-50 px-4 py-2 rounded-lg">
+              {loadingProducts
+                ? 'Loading...'
+                : `${departmentProducts.length} of ${categoryProducts.length} ${
+                    categoryProducts.length === 1 ? 'product' : 'products'
+                  }`}
+            </div>
+
+            <select
+              aria-label="Sort products"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="border border-gray-200 rounded-lg px-3 py-2 text-sm text-[#172337] bg-white focus:outline-none focus:border-blue-600"
+            >
+              <option value="featured">Sort: Featured</option>
+              <option value="price-asc">Price: Low to High</option>
+              <option value="price-desc">Price: High to Low</option>
+              <option value="discount-desc">Highest Discount</option>
+              <option value="rating-desc">Top Rated</option>
+            </select>
+
+            <button
+              type="button"
+              onClick={() => setShowMobileFilters((prev) => !prev)}
+              className="lg:hidden inline-flex items-center gap-2 border border-gray-200 bg-white hover:bg-gray-50 text-[#172337] px-3.5 py-2 rounded-lg text-sm font-semibold"
+            >
+              <SlidersHorizontal size={16} className="text-blue-600" />
+              Filters
+              {activeFilterCount > 0 && (
+                <span className="bg-blue-600 text-white text-xs px-1.5 py-0.5 rounded-full">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
           </div>
         </div>
 
-        <section className="mt-8">
-          {loadingProducts ? (
-            <div className="text-center py-16 text-gray-500">
-              Loading products...
-            </div>
-          ) : departmentProducts.length === 0 ? (
-            <div className="bg-white rounded-xl p-10 text-center">
-              <Package size={40} className="mx-auto text-gray-300 mb-3" />
-              <p className="font-semibold text-gray-700">
-                No products found in {decodedCategory}
-              </p>
-              <p className="text-sm text-gray-500 mt-1">
-                {searchTerm
-                  ? 'Try clearing your search filter.'
-                  : 'Check back soon or explore other departments.'}
-              </p>
-              {searchTerm ? (
-                <button
-                  onClick={() => setSearchTerm('')}
-                  className="mt-4 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg text-sm font-semibold"
-                >
-                  Clear Search
-                </button>
-              ) : (
-                <Link
-                  to="/"
-                  className="inline-block mt-4 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg text-sm font-semibold"
-                >
-                  Browse All Departments
-                </Link>
-              )}
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-              {departmentProducts.map((product) => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  isSaved={wishlistIds.includes(product.id)}
-                  wishlistLoading={wishlistLoadingId === product.id}
-                  cartLoading={cartActionId === product.id}
-                  onToggleWishlist={handleWishlist}
-                  onAddToCart={handleAddToCart}
-                />
-              ))}
-            </div>
+        {/* Active filter chips */}
+        {(activeFilterCount > 0 || searchTerm) && (
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                className="inline-flex items-center gap-1.5 bg-white border border-gray-200 text-xs font-medium text-gray-700 px-3 py-1.5 rounded-full hover:bg-gray-50"
+              >
+                Search: &ldquo;{searchTerm}&rdquo;
+                <X size={13} />
+              </button>
+            )}
+            {selectedBrands.map((brand) => (
+              <button
+                key={brand}
+                type="button"
+                onClick={() => toggleBrand(brand)}
+                className="inline-flex items-center gap-1.5 bg-blue-50 border border-blue-200 text-xs font-medium text-blue-700 px-3 py-1.5 rounded-full hover:bg-blue-100"
+              >
+                Brand: {brand}
+                <X size={13} />
+              </button>
+            ))}
+            {(priceRange !== 'all' || hasCustomPrice) && (
+              <button
+                type="button"
+                onClick={() => handleSelectPricePreset('all')}
+                className="inline-flex items-center gap-1.5 bg-blue-50 border border-blue-200 text-xs font-medium text-blue-700 px-3 py-1.5 rounded-full hover:bg-blue-100"
+              >
+                Price:{' '}
+                {hasCustomPrice
+                  ? `₹${minPrice || 0} – ${maxPrice ? `₹${maxPrice}` : 'Any'}`
+                  : PRICE_RANGE_OPTIONS.find((opt) => opt.id === priceRange)?.label}
+                <X size={13} />
+              </button>
+            )}
+            {minDiscount > 0 && (
+              <button
+                type="button"
+                onClick={() => setMinDiscount(0)}
+                className="inline-flex items-center gap-1.5 bg-blue-50 border border-blue-200 text-xs font-medium text-blue-700 px-3 py-1.5 rounded-full hover:bg-blue-100"
+              >
+                {minDiscount}%+ Off
+                <X size={13} />
+              </button>
+            )}
+            {minRating > 0 && (
+              <button
+                type="button"
+                onClick={() => setMinRating(0)}
+                className="inline-flex items-center gap-1.5 bg-blue-50 border border-blue-200 text-xs font-medium text-blue-700 px-3 py-1.5 rounded-full hover:bg-blue-100"
+              >
+                {minRating}★ &amp; above
+                <X size={13} />
+              </button>
+            )}
+            {inStockOnly && (
+              <button
+                type="button"
+                onClick={() => setInStockOnly(false)}
+                className="inline-flex items-center gap-1.5 bg-blue-50 border border-blue-200 text-xs font-medium text-blue-700 px-3 py-1.5 rounded-full hover:bg-blue-100"
+              >
+                In Stock Only
+                <X size={13} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="text-xs font-semibold text-blue-600 hover:underline ml-1"
+            >
+              Clear All Filters
+            </button>
+          </div>
+        )}
+
+        <div className="mt-6 flex flex-col lg:flex-row gap-6 items-start">
+          {/* Mobile collapsible filter drawer */}
+          {showMobileFilters && (
+            <aside className="w-full lg:hidden bg-white rounded-2xl shadow-sm p-5 border border-gray-100">
+              {renderFiltersPanel()}
+            </aside>
           )}
-        </section>
+
+          {/* Desktop sticky filter sidebar */}
+          <aside className="hidden lg:block w-72 shrink-0 bg-white rounded-2xl shadow-sm p-5 border border-gray-100 sticky top-24">
+            {renderFiltersPanel()}
+          </aside>
+
+          <section className="flex-1 w-full min-w-0">
+            {loadingProducts ? (
+              <div className="text-center py-16 text-gray-500">
+                Loading products...
+              </div>
+            ) : departmentProducts.length === 0 ? (
+              <div className="bg-white rounded-xl p-10 text-center">
+                <Package size={40} className="mx-auto text-gray-300 mb-3" />
+                <p className="font-semibold text-gray-700">
+                  No products found in {decodedCategory}
+                </p>
+                <p className="text-sm text-gray-500 mt-1">
+                  {activeFilterCount > 0 || searchTerm
+                    ? 'Try adjusting or clearing your active filters.'
+                    : 'Check back soon or explore other departments.'}
+                </p>
+                {activeFilterCount > 0 || searchTerm ? (
+                  <button
+                    onClick={clearAllFilters}
+                    className="mt-4 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg text-sm font-semibold"
+                  >
+                    Clear All Filters
+                  </button>
+                ) : (
+                  <Link
+                    to="/"
+                    className="inline-block mt-4 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg text-sm font-semibold"
+                  >
+                    Browse All Departments
+                  </Link>
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+                {departmentProducts.map((product) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    isSaved={wishlistIds.includes(product.id)}
+                    wishlistLoading={wishlistLoadingId === product.id}
+                    cartLoading={cartActionId === product.id}
+                    buyLoading={buyActionId === product.id}
+                    ratingStats={reviewStatsByProduct[product.id]}
+                    onToggleWishlist={handleWishlist}
+                    onAddToCart={handleAddToCart}
+                    onBuyNow={handleBuyNow}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
       </main>
 
       <CartDrawer
@@ -568,6 +1037,7 @@ function ProductDetailsPage() {
   const [currentUser, setCurrentUser] = useState(null)
   const [isAdmin, setIsAdmin] = useState(false)
   const [actionLoading, setActionLoading] = useState(false)
+  const [buyLoading, setBuyLoading] = useState(false)
   const [isSaved, setIsSaved] = useState(false)
   const [notice, setNotice] = useState(null)
 
@@ -747,6 +1217,45 @@ function ProductDetailsPage() {
     }
 
     setActionLoading(false)
+  }
+
+  const handleBuyNow = async () => {
+    if (!currentUser) {
+      navigate('/signin')
+      return
+    }
+
+    if (isAdmin) {
+      showNotice(
+        'Signed in as Admin — customer checkout is disabled in admin mode.',
+        'info'
+      )
+      return
+    }
+
+    if (!product || Number(product.stock) < quantity) {
+      showNotice('Requested quantity is not available.', 'error')
+      return
+    }
+
+    setBuyLoading(true)
+    showNotice('')
+
+    const result = await addOrSetCartItemForDirectBuy({
+      userId: currentUser.id,
+      product,
+      quantity,
+      mode: 'details',
+    })
+
+    setBuyLoading(false)
+
+    if (result.error) {
+      showNotice(result.error, 'error')
+      return
+    }
+
+    navigate(`/checkout?direct=${encodeURIComponent(product.id)}`)
   }
 
   const handleWishlist = async () => {
@@ -1042,7 +1551,7 @@ function ProductDetailsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-6">
                 <button
                   onClick={handleAddToCart}
-                  disabled={actionLoading || stock < 1}
+                  disabled={actionLoading || buyLoading || stock < 1}
                   className="bg-blue-600 hover:bg-blue-700 text-white py-3.5 px-5 rounded-lg font-bold flex items-center justify-center gap-2 transition disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <ShoppingCart size={19} />
@@ -1051,7 +1560,7 @@ function ProductDetailsPage() {
 
                 <button
                   onClick={handleWishlist}
-                  disabled={actionLoading}
+                  disabled={actionLoading || buyLoading}
                   className={`py-3.5 px-5 rounded-lg font-bold flex items-center justify-center gap-2 border transition disabled:opacity-50 ${
                     isSaved
                       ? 'bg-pink-50 border-pink-200 text-pink-600'
@@ -1065,6 +1574,19 @@ function ProductDetailsPage() {
                   {isSaved ? 'Saved to Wishlist' : 'Add to Wishlist'}
                 </button>
               </div>
+
+              <button
+                onClick={handleBuyNow}
+                disabled={buyLoading || actionLoading || stock < 1}
+                className="w-full mt-3 bg-[#172337] hover:bg-slate-800 text-white py-3.5 px-5 rounded-lg font-bold flex items-center justify-center gap-2 transition disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Zap size={19} className="text-yellow-400" />
+                {buyLoading
+                  ? 'Starting Checkout...'
+                  : stock < 1
+                    ? 'Out of Stock'
+                    : `Buy Now · ₹${formatPrice(Number(product.offer_price) * quantity)}`}
+              </button>
 
               <div className="border-t border-gray-100 mt-7 pt-6 space-y-4">
                 <div className="flex items-center gap-3 text-sm text-gray-600">

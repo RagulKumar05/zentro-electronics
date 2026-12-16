@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Heart, ShoppingCart } from 'lucide-react'
+import { Heart, ShoppingCart, Star, Zap } from 'lucide-react'
 import ProductImage from './ProductImage'
 import { formatPrice, getDiscount } from '../constants/store'
 
@@ -8,10 +8,14 @@ function ProductCard({
   isSaved,
   wishlistLoading,
   cartLoading,
+  buyLoading,
+  ratingStats,
   onToggleWishlist,
   onAddToCart,
+  onBuyNow,
 }) {
   const discount = getDiscount(product.mrp, product.offer_price)
+  const outOfStock = Number(product.stock || 0) < 1
 
   return (
     <div className="bg-white rounded-xl overflow-hidden shadow-sm hover:shadow-md transition relative flex flex-col">
@@ -43,7 +47,17 @@ function ProductCard({
         </div>
 
         <div className="px-4 pt-3">
-          <p className="text-xs text-gray-400">{product.brand || 'ZENTRO'}</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-gray-400 truncate">
+              {product.brand || 'ZENTRO'}
+            </p>
+            {ratingStats?.count > 0 && (
+              <span className="inline-flex items-center gap-1 bg-green-50 text-green-700 text-[11px] font-semibold px-1.5 py-0.5 rounded shrink-0">
+                {ratingStats.avg.toFixed(1)}
+                <Star size={11} className="fill-green-600 text-green-600" />
+              </span>
+            )}
+          </div>
           <h3 className="font-semibold text-sm text-[#172337] mt-1 line-clamp-2 min-h-10">
             {product.name}
           </h3>
@@ -60,15 +74,30 @@ function ProductCard({
         </div>
       </Link>
 
-      <div className="p-4 pt-3">
+      <div className="p-4 pt-3 space-y-2">
         <button
           onClick={() => onAddToCart(product)}
-          disabled={cartLoading}
-          className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-50"
+          disabled={cartLoading || buyLoading || outOfStock}
+          className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 px-3 rounded-lg text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed transition"
         >
-          <ShoppingCart size={17} />
-          {cartLoading ? 'Adding...' : 'Add to Cart'}
+          <ShoppingCart size={16} />
+          {outOfStock ? 'Out of Stock' : cartLoading ? 'Adding...' : 'Add to Cart'}
         </button>
+
+        {onBuyNow && (
+          <button
+            onClick={() => onBuyNow(product)}
+            disabled={buyLoading || cartLoading || outOfStock}
+            className="w-full bg-[#172337] hover:bg-slate-800 text-white py-2.5 px-3 rounded-lg text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed transition"
+          >
+            <Zap size={15} className="shrink-0 text-yellow-400" />
+            <span className="truncate">
+              {buyLoading
+                ? 'Starting Checkout...'
+                : `Buy Now · ₹${formatPrice(product.offer_price)}`}
+            </span>
+          </button>
+        )}
       </div>
     </div>
   )

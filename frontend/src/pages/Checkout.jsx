@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import ProductImage from '../components/ProductImage'
 import { formatPrice } from '../constants/store'
@@ -16,6 +16,8 @@ import {
 
 function Checkout() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const directProductId = searchParams.get('direct') || ''
 
   const [user, setUser] = useState(null)
   const [items, setItems] = useState([])
@@ -351,6 +353,12 @@ function Checkout() {
           </div>
         )}
 
+        {directProductId && items.length > 1 && (
+          <div className="mt-5 bg-blue-50 border border-blue-200 text-blue-800 p-4 rounded-lg text-sm">
+            Your Buy Now item is ready for checkout. You also have other items saved in your cart below — keep them in this order or click Remove on any item you do not want right now.
+          </div>
+        )}
+
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-7 mt-7">
           <section className="lg:col-span-2 space-y-6">
             <div className="bg-white rounded-xl p-5 sm:p-7 shadow-sm">
@@ -453,9 +461,16 @@ function Checkout() {
                         </div>
 
                         <div className="flex-1 min-w-0">
-                          <p className="font-semibold text-[#172337]">
-                            {item.product.name}
-                          </p>
+                          <div className="flex items-center flex-wrap gap-2">
+                            <p className="font-semibold text-[#172337]">
+                              {item.product.name}
+                            </p>
+                            {directProductId === String(item.product_id) && (
+                              <span className="bg-blue-50 text-blue-700 text-[11px] font-semibold px-2 py-0.5 rounded">
+                                Direct Buy
+                              </span>
+                            )}
+                          </div>
                           <p className="text-xs text-gray-500 mt-1">
                             {item.product.brand}
                           </p>

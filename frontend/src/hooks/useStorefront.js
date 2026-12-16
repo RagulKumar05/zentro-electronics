@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
+import { addOrSetCartItemForDirectBuy } from '../utils/cartActions'
 
 export function useStorefront() {
   const navigate = useNavigate()
@@ -17,6 +18,8 @@ export function useStorefront() {
   const [cartOpen, setCartOpen] = useState(false)
   const [cartLoading, setCartLoading] = useState(false)
   const [cartActionId, setCartActionId] = useState(null)
+  const [buyActionId, setBuyActionId] = useState(null)
+  const [reviewStatsByProduct, setReviewStatsByProduct] = useState({})
 
   const showNotice = useCallback((text, type = 'info') => {
     setNotice(text ? { text, type } : null)
@@ -116,11 +119,15 @@ export function useStorefront() {
     }
 
     const loadData = async () => {
-      const { data: productData, error: productError } = await supabase
-        .from('products')
-        .select('*')
-        .gt('stock', 0)
-        .order('created_at', { ascending: false })
+      const [{ data: productData, error: productError }, { data: reviewData }] =
+        await Promise.all([
+          supabase
+            .from('products')
+            .select('*')
+            .gt('stock', 0)
+            .order('created_at', { ascending: false }),
+          supabase.from('reviews').select('product_id, rating'),
+        ])
 
       if (mounted) {
         if (!productError) {
@@ -128,6 +135,26 @@ export function useStorefront() {
         } else {
           showNotice(`Unable to load products: ${productError.message}`, 'error')
         }
+
+        if (Array.isArray(reviewData)) {
+          const grouped = {}
+          for (const row of reviewData) {
+            if (!row?.product_id) continue
+            const entry = grouped[row.product_id] || { sum: 0, count: 0 }
+            entry.sum += Number(row.rating || 0)
+            entry.count += 1
+            grouped[row.product_id] = entry
+          }
+          const statsMap = {}
+          for (const [pid, stats] of Object.entries(grouped)) {
+            statsMap[pid] = {
+              avg: stats.count > 0 ? stats.sum / stats.count : 0,
+              count: stats.count,
+            }
+          }
+          setReviewStatsByProduct(statsMap)
+        }
+
         setLoadingProducts(false)
       }
 
@@ -303,6 +330,44 @@ export function useStorefront() {
     setCartActionId(null)
   }
 
+  const handleBuyNow = async (product) => {
+    if (!currentUser) {
+      navigate('/signin')
+      return
+    }
+
+    if (isAdmin) {
+      showNotice(
+        'Signed in as Admin — customer checkout is disabled in admin mode.',
+        'info'
+      )
+      return
+    }
+
+    setBuyActionId(product.id)
+    showNotice('')
+
+    const result = await addOrSetCartItemForDirectBuy({
+      userId: currentUser.id,
+      product,
+      quantity: 1,
+      mode: 'card',
+    })
+
+    setBuyActionId(null)
+
+    if (result.error) {
+      showNotice(result.error, 'error')
+      return
+    }
+
+    if (result.inserted && result.item) {
+      setCartItems((previous) => [...previous, result.item])
+    }
+
+    navigate(`/checkout?direct=${encodeURIComponent(product.id)}`)
+  }
+
   const removeCartItem = async (item) => {
     if (!currentUser) return
 
@@ -419,8 +484,11 @@ export function useStorefront() {
     setCartOpen,
     cartLoading,
     cartActionId,
+    buyActionId,
+    reviewStatsByProduct,
     handleWishlist,
     handleAddToCart,
+    handleBuyNow,
     updateCartQuantity,
     removeCartItem,
   }
