@@ -428,6 +428,9 @@ export default function AdminDashboard() {
         </nav>
 
         <div className="border-t border-slate-800 p-4">
+          <p className="truncate text-sm font-semibold text-white">
+            {user?.user_metadata?.full_name || 'Admin'}
+          </p>
           <p className="mb-3 truncate text-xs text-slate-400">{user?.email}</p>
           <button
             onClick={logout}

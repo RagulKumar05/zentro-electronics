@@ -9,6 +9,7 @@ export function useStorefront() {
   const [loadingProducts, setLoadingProducts] = useState(true)
   const [wishlistIds, setWishlistIds] = useState([])
   const [currentUser, setCurrentUser] = useState(null)
+  const [isAdmin, setIsAdmin] = useState(false)
   const [wishlistLoadingId, setWishlistLoadingId] = useState(null)
   const [notice, setNotice] = useState(null)
 
@@ -81,6 +82,27 @@ export function useStorefront() {
     let initialResolved = false
 
     const loadUserExtras = async (userId) => {
+      const { data: roleData } = await supabase
+        .from('user_roles')
+        .select('role')
+        .eq('user_id', userId)
+        .maybeSingle()
+
+      const adminUser = roleData?.role === 'admin'
+
+      if (mounted) {
+        setIsAdmin(adminUser)
+      }
+
+      if (adminUser) {
+        if (mounted) {
+          setWishlistIds([])
+          setCartItems([])
+          setCartOpen(false)
+        }
+        return
+      }
+
       const { data: wishlistData } = await supabase
         .from('wishlist')
         .select('product_id')
@@ -139,6 +161,7 @@ export function useStorefront() {
       }
 
       if (!user) {
+        setIsAdmin(false)
         setWishlistIds([])
         setCartItems([])
         setCartOpen(false)
@@ -156,6 +179,14 @@ export function useStorefront() {
   const handleWishlist = async (productId) => {
     if (!currentUser) {
       navigate('/signin')
+      return
+    }
+
+    if (isAdmin) {
+      showNotice(
+        'Signed in as Admin — customer wishlist is disabled in admin mode.',
+        'info'
+      )
       return
     }
 
@@ -197,6 +228,14 @@ export function useStorefront() {
   const handleAddToCart = async (product) => {
     if (!currentUser) {
       navigate('/signin')
+      return
+    }
+
+    if (isAdmin) {
+      showNotice(
+        'Signed in as Admin — customer cart is disabled in admin mode.',
+        'info'
+      )
       return
     }
 
@@ -363,6 +402,7 @@ export function useStorefront() {
     loadingProducts,
     wishlistIds,
     currentUser,
+    isAdmin,
     wishlistLoadingId,
     notice,
     showNotice,

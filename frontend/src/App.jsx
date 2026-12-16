@@ -51,6 +51,7 @@ import {
   AlertCircle,
   Smartphone,
   Download,
+  ShieldCheck,
 } from 'lucide-react'
 
 const NoticeBanner = ({ notice, onClose }) => {
@@ -84,6 +85,7 @@ function HomePage() {
     loadingProducts,
     wishlistIds,
     currentUser,
+    isAdmin,
     wishlistLoadingId,
     notice,
     showNotice,
@@ -166,6 +168,7 @@ function HomePage() {
         searchTerm={searchTerm}
         onSearchChange={setSearchTerm}
         currentUser={currentUser}
+        isAdmin={isAdmin}
         cartCount={cartCount}
         onOpenCart={() => setCartOpen(true)}
       />
@@ -394,6 +397,7 @@ function DepartmentPage() {
     loadingProducts,
     wishlistIds,
     currentUser,
+    isAdmin,
     wishlistLoadingId,
     notice,
     showNotice,
@@ -443,6 +447,7 @@ function DepartmentPage() {
         searchPlaceholder={`Search in ${decodedCategory}...`}
         activeCategory={departmentInfo?.name || decodedCategory}
         currentUser={currentUser}
+        isAdmin={isAdmin}
         cartCount={cartCount}
         onOpenCart={() => setCartOpen(true)}
       />
@@ -561,6 +566,7 @@ function ProductDetailsPage() {
   const [loading, setLoading] = useState(true)
   const [quantity, setQuantity] = useState(1)
   const [currentUser, setCurrentUser] = useState(null)
+  const [isAdmin, setIsAdmin] = useState(false)
   const [actionLoading, setActionLoading] = useState(false)
   const [isSaved, setIsSaved] = useState(false)
   const [notice, setNotice] = useState(null)
@@ -622,15 +628,29 @@ function ProductDetailsPage() {
       setCurrentUser(user)
 
       if (user) {
-        const { data: wishlistData } = await supabase
-          .from('wishlist')
-          .select('product_id')
+        const { data: roleData } = await supabase
+          .from('user_roles')
+          .select('role')
           .eq('user_id', user.id)
-          .eq('product_id', id)
           .maybeSingle()
 
-        if (mounted) setIsSaved(Boolean(wishlistData))
+        const adminUser = roleData?.role === 'admin'
+        if (mounted) setIsAdmin(adminUser)
+
+        if (adminUser) {
+          if (mounted) setIsSaved(false)
+        } else {
+          const { data: wishlistData } = await supabase
+            .from('wishlist')
+            .select('product_id')
+            .eq('user_id', user.id)
+            .eq('product_id', id)
+            .maybeSingle()
+
+          if (mounted) setIsSaved(Boolean(wishlistData))
+        }
       } else {
+        setIsAdmin(false)
         setIsSaved(false)
       }
 
@@ -658,6 +678,14 @@ function ProductDetailsPage() {
   const handleAddToCart = async () => {
     if (!currentUser) {
       navigate('/signin')
+      return
+    }
+
+    if (isAdmin) {
+      showNotice(
+        'Signed in as Admin — customer cart is disabled in admin mode.',
+        'info'
+      )
       return
     }
 
@@ -724,6 +752,14 @@ function ProductDetailsPage() {
   const handleWishlist = async () => {
     if (!currentUser) {
       navigate('/signin')
+      return
+    }
+
+    if (isAdmin) {
+      showNotice(
+        'Signed in as Admin — customer wishlist is disabled in admin mode.',
+        'info'
+      )
       return
     }
 
@@ -813,13 +849,23 @@ function ProductDetailsPage() {
           </Link>
 
           <div className="flex items-center gap-4">
-            <Link
-              to={currentUser ? '/checkout' : '/signin'}
-              className="hidden sm:inline-flex items-center gap-1.5 text-sm text-gray-600 hover:text-blue-600 font-medium"
-            >
-              <ShoppingCart size={17} />
-              Checkout
-            </Link>
+            {isAdmin ? (
+              <Link
+                to="/admin"
+                className="hidden sm:inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg text-sm font-semibold"
+              >
+                <ShieldCheck size={16} />
+                Admin Panel
+              </Link>
+            ) : (
+              <Link
+                to={currentUser ? '/checkout' : '/signin'}
+                className="hidden sm:inline-flex items-center gap-1.5 text-sm text-gray-600 hover:text-blue-600 font-medium"
+              >
+                <ShoppingCart size={17} />
+                Checkout
+              </Link>
+            )}
             <Link
               to="/"
               className="flex items-center gap-2 text-blue-600 font-semibold text-sm sm:text-base"
@@ -1211,15 +1257,38 @@ function ProductDetailsPage() {
 
 function ProtectedRoute({ children }) {
   const [session, setSession] = useState(null)
+  const [isAdmin, setIsAdmin] = useState(false)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let mounted = true
 
+    const checkSessionRole = async (activeSession) => {
+      if (!activeSession?.user) {
+        if (mounted) {
+          setSession(null)
+          setIsAdmin(false)
+          setLoading(false)
+        }
+        return
+      }
+
+      const { data: roleData } = await supabase
+        .from('user_roles')
+        .select('role')
+        .eq('user_id', activeSession.user.id)
+        .maybeSingle()
+
+      if (mounted) {
+        setSession(activeSession)
+        setIsAdmin(roleData?.role === 'admin')
+        setLoading(false)
+      }
+    }
+
     supabase.auth.getSession().then(({ data, error }) => {
       if (mounted) {
-        setSession(error ? null : data.session)
-        setLoading(false)
+        checkSessionRole(error ? null : data.session)
       }
     })
 
@@ -1227,8 +1296,7 @@ function ProtectedRoute({ children }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, newSession) => {
       if (mounted) {
-        setSession(newSession)
-        setLoading(false)
+        checkSessionRole(newSession)
       }
     })
 
@@ -1247,6 +1315,8 @@ function ProtectedRoute({ children }) {
   }
 
   if (!session) return <Navigate to="/signin" replace />
+
+  if (isAdmin) return <Navigate to="/admin" replace />
 
   return typeof children === 'function'
     ? children(session.user)

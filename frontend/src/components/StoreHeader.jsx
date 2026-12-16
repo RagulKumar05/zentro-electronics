@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Menu, Package, Search, ShoppingCart, UserRound, X } from 'lucide-react'
+import { Menu, Package, Search, ShieldCheck, ShoppingCart, UserRound, X } from 'lucide-react'
 import logo from '../assets/images/zentro_logo.png'
 import { CATEGORIES } from '../constants/store'
 
@@ -10,6 +10,7 @@ function StoreHeader({
   searchPlaceholder = 'Search for products, brands and more',
   activeCategory = '',
   currentUser,
+  isAdmin = false,
   cartCount,
   onOpenCart,
 }) {
@@ -43,44 +44,56 @@ function StoreHeader({
         </div>
 
         <div className="flex items-center gap-3 sm:gap-5">
-          {currentUser && (
+          {isAdmin ? (
             <Link
-              to="/my-orders"
-              className="hidden lg:flex items-center gap-1.5 text-gray-700 hover:text-blue-600 font-medium text-sm"
+              to="/admin"
+              className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-3.5 py-2 rounded-lg text-sm font-semibold transition"
             >
-              <Package size={19} />
-              <span>Orders</span>
+              <ShieldCheck size={18} />
+              <span>Admin Panel</span>
             </Link>
+          ) : (
+            <>
+              {currentUser && (
+                <Link
+                  to="/my-orders"
+                  className="hidden lg:flex items-center gap-1.5 text-gray-700 hover:text-blue-600 font-medium text-sm"
+                >
+                  <Package size={19} />
+                  <span>Orders</span>
+                </Link>
+              )}
+
+              <Link
+                to={currentUser ? '/dashboard' : '/signin'}
+                className="flex items-center gap-2 text-gray-700 hover:text-blue-600 font-medium"
+              >
+                <UserRound size={21} />
+                <span className="hidden sm:inline">
+                  {currentUser ? 'Account' : 'Login'}
+                </span>
+              </Link>
+
+              <button
+                onClick={() => {
+                  if (!currentUser) {
+                    navigate('/signin')
+                    return
+                  }
+                  onOpenCart()
+                }}
+                className="relative flex items-center gap-2 text-gray-700 hover:text-blue-600 font-medium"
+              >
+                <ShoppingCart size={22} />
+                <span className="hidden sm:inline">Cart</span>
+                {cartCount > 0 && (
+                  <span className="absolute -top-2 -right-3 bg-red-500 text-white text-xs rounded-full min-w-5 h-5 flex items-center justify-center px-1">
+                    {cartCount}
+                  </span>
+                )}
+              </button>
+            </>
           )}
-
-          <Link
-            to={currentUser ? '/dashboard' : '/signin'}
-            className="flex items-center gap-2 text-gray-700 hover:text-blue-600 font-medium"
-          >
-            <UserRound size={21} />
-            <span className="hidden sm:inline">
-              {currentUser ? 'Account' : 'Login'}
-            </span>
-          </Link>
-
-          <button
-            onClick={() => {
-              if (!currentUser) {
-                navigate('/signin')
-                return
-              }
-              onOpenCart()
-            }}
-            className="relative flex items-center gap-2 text-gray-700 hover:text-blue-600 font-medium"
-          >
-            <ShoppingCart size={22} />
-            <span className="hidden sm:inline">Cart</span>
-            {cartCount > 0 && (
-              <span className="absolute -top-2 -right-3 bg-red-500 text-white text-xs rounded-full min-w-5 h-5 flex items-center justify-center px-1">
-                {cartCount}
-              </span>
-            )}
-          </button>
 
           <button
             onClick={() => setMobileMenuOpen((prev) => !prev)}
@@ -112,40 +125,53 @@ function StoreHeader({
       {mobileMenuOpen && (
         <div className="md:hidden border-t border-gray-100 bg-white px-4 py-4 space-y-4">
           <div className="flex flex-wrap gap-2">
-            <Link
-              to={currentUser ? '/dashboard' : '/signin'}
-              onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center gap-2 rounded-lg bg-blue-50 text-blue-700 px-3 py-2 text-sm font-semibold"
-            >
-              <UserRound size={16} />
-              {currentUser ? 'My Account' : 'Sign In'}
-            </Link>
-
-            {currentUser && (
+            {isAdmin ? (
               <Link
-                to="/my-orders"
+                to="/admin"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-2 rounded-lg bg-gray-100 text-gray-700 px-3 py-2 text-sm font-semibold"
+                className="flex items-center gap-2 rounded-lg bg-slate-900 text-white px-3 py-2 text-sm font-semibold"
               >
-                <Package size={16} />
-                My Orders
+                <ShieldCheck size={16} />
+                Admin Panel
               </Link>
-            )}
+            ) : (
+              <>
+                <Link
+                  to={currentUser ? '/dashboard' : '/signin'}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-2 rounded-lg bg-blue-50 text-blue-700 px-3 py-2 text-sm font-semibold"
+                >
+                  <UserRound size={16} />
+                  {currentUser ? 'My Account' : 'Sign In'}
+                </Link>
 
-            <button
-              onClick={() => {
-                setMobileMenuOpen(false)
-                if (!currentUser) {
-                  navigate('/signin')
-                  return
-                }
-                onOpenCart()
-              }}
-              className="flex items-center gap-2 rounded-lg bg-gray-100 text-gray-700 px-3 py-2 text-sm font-semibold"
-            >
-              <ShoppingCart size={16} />
-              Cart ({cartCount})
-            </button>
+                {currentUser && (
+                  <Link
+                    to="/my-orders"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center gap-2 rounded-lg bg-gray-100 text-gray-700 px-3 py-2 text-sm font-semibold"
+                  >
+                    <Package size={16} />
+                    My Orders
+                  </Link>
+                )}
+
+                <button
+                  onClick={() => {
+                    setMobileMenuOpen(false)
+                    if (!currentUser) {
+                      navigate('/signin')
+                      return
+                    }
+                    onOpenCart()
+                  }}
+                  className="flex items-center gap-2 rounded-lg bg-gray-100 text-gray-700 px-3 py-2 text-sm font-semibold"
+                >
+                  <ShoppingCart size={16} />
+                  Cart ({cartCount})
+                </button>
+              </>
+            )}
           </div>
 
           <div>

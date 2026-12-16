@@ -45,12 +45,33 @@ function SignIn() {
   })
 
   useEffect(() => {
+    let mounted = true
+
+    const checkExistingSession = async () => {
+      const { data } = await supabase.auth.getSession()
+      const user = data?.session?.user
+      if (!user || !mounted) return
+
+      const { data: roleData } = await supabase
+        .from('user_roles')
+        .select('role')
+        .eq('user_id', user.id)
+        .maybeSingle()
+
+      if (mounted && roleData?.role === 'admin') {
+        navigate('/admin', { replace: true })
+      }
+    }
+
+    checkExistingSession()
+
     return () => {
+      mounted = false
       if (redirectTimerRef.current) {
         clearTimeout(redirectTimerRef.current)
       }
     }
-  }, [])
+  }, [navigate])
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target
@@ -103,12 +124,24 @@ function SignIn() {
       }
 
       if (data.user) {
-        setMessage('Login successful! Welcome to ZENTRO.')
+        const { data: roleData } = await supabase
+          .from('user_roles')
+          .select('role')
+          .eq('user_id', data.user.id)
+          .maybeSingle()
+
+        const isAdmin = roleData?.role === 'admin'
+
+        setMessage(
+          isAdmin
+            ? 'Admin login successful! Switching to Admin Panel...'
+            : 'Login successful! Welcome to ZENTRO.'
+        )
         setIsError(false)
 
         redirectTimerRef.current = setTimeout(() => {
-          navigate('/')
-        }, 800)
+          navigate(isAdmin ? '/admin' : '/', { replace: true })
+        }, 600)
       }
     } catch (error) {
       setIsError(true)
