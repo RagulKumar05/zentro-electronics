@@ -137,10 +137,13 @@ export function useStorefront() {
       initialResolved = true
 
       if (!mounted) return
-      setCurrentUser(user)
 
       if (user) {
         await loadUserExtras(user.id)
+      }
+
+      if (mounted) {
+        setCurrentUser(user)
       }
     }
 
@@ -151,7 +154,6 @@ export function useStorefront() {
     } = supabase.auth.onAuthStateChange((event, session) => {
       if (!mounted) return
       const user = session?.user || null
-      setCurrentUser(user)
 
       if (
         event === 'INITIAL_SESSION' &&
@@ -161,12 +163,15 @@ export function useStorefront() {
       }
 
       if (!user) {
+        setCurrentUser(null)
         setIsAdmin(false)
         setWishlistIds([])
         setCartItems([])
         setCartOpen(false)
       } else {
-        loadUserExtras(user.id)
+        loadUserExtras(user.id).then(() => {
+          if (mounted) setCurrentUser(user)
+        })
       }
     })
 
