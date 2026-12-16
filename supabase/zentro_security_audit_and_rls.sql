@@ -59,11 +59,13 @@ WHERE n.nspname = 'public'
 
 
 -- ----------------------------------------------------------------------------
--- PART 2: FIX TEST CUSTOMER ROLE (Run ONLY if ragulkumar5112006@gmail.com
--- should be a normal customer instead of an admin)
+-- PART 2: KEEP ONLY ragulkumar5112006@gmail.com AS ADMIN
+-- Removes admin role from hrk205042@gmail.com (800eb089-008f-490c-a2ff-fc9e0646d9fe)
+-- so ragulkumar5112006@gmail.com (f62d26a2-030b-4550-ada2-bb56261f8153) is the
+-- sole admin, and hrk205042@gmail.com + all other accounts act as customers.
 -- ----------------------------------------------------------------------------
 -- DELETE FROM public.user_roles
--- WHERE user_id = 'f62d26a2-030b-4550-ada2-bb56261f8153';
+-- WHERE user_id <> 'f62d26a2-030b-4550-ada2-bb56261f8153';
 
 
 -- ----------------------------------------------------------------------------
