@@ -12,7 +12,6 @@ import {
 } from 'react-router-dom'
 import { Capacitor } from '@capacitor/core'
 import { App as CapApp } from '@capacitor/app'
-import { QRCodeCanvas } from 'qrcode.react'
 
 import logo from './assets/images/zentro_logo.png'
 import SignUp from './pages/SignUp'
@@ -50,8 +49,6 @@ import {
   Package,
   Star,
   AlertCircle,
-  Smartphone,
-  Download,
   ShieldCheck,
   SlidersHorizontal,
   Zap,
@@ -110,53 +107,6 @@ function HomePage() {
   } = useStorefront()
 
   const [searchTerm, setSearchTerm] = useState('')
-  const [apkAvailable, setApkAvailable] = useState(false)
-
-  const publicBaseUrl = (
-    import.meta.env.VITE_PUBLIC_URL || window.location.origin
-  ).replace(/\/$/, '')
-  const qrTargetUrl = apkAvailable
-    ? `${publicBaseUrl}/downloads/zentro-electronics.apk`
-    : publicBaseUrl
-
-  const handleDownloadQr = () => {
-    const canvas = document.getElementById('zentro-qr-canvas')
-    if (!canvas) return
-    const dataUrl = canvas.toDataURL('image/png')
-    const link = document.createElement('a')
-    link.href = dataUrl
-    link.download = 'zentro-qr-code.png'
-    link.click()
-  }
-
-  const handleCopyMobileUrl = async () => {
-    try {
-      await navigator.clipboard.writeText(qrTargetUrl)
-      showNotice('ZENTRO mobile link copied to clipboard!', 'success')
-    } catch {
-      showNotice(`Mobile link: ${qrTargetUrl}`, 'info')
-    }
-  }
-
-  useEffect(() => {
-    if (Capacitor.isNativePlatform()) return
-
-    let active = true
-    fetch('/downloads/zentro-electronics.apk', { method: 'HEAD' })
-      .then((res) => {
-        const contentType = res.headers.get('content-type') || ''
-        if (active && res.ok && !contentType.includes('text/html')) {
-          setApkAvailable(true)
-        }
-      })
-      .catch(() => {
-        // APK not yet hosted
-      })
-
-    return () => {
-      active = false
-    }
-  }, [])
 
   const filteredProducts = products.filter((product) => {
     const search = searchTerm.toLowerCase()
@@ -317,76 +267,6 @@ function HomePage() {
         onUpdateQuantity={updateCartQuantity}
         onRemoveItem={removeCartItem}
       />
-
-      {/* MOBILE APP QR DOWNLOAD SECTION */}
-      {!Capacitor.isNativePlatform() && (
-        <section id="mobile-qr" className="max-w-7xl mx-auto px-4 mt-14">
-          <div className="bg-white rounded-2xl shadow-sm p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-6 border border-gray-100">
-            <div className="max-w-xl text-center md:text-left">
-              <div className="inline-flex items-center gap-2 bg-blue-50 text-blue-700 text-xs font-semibold px-3 py-1 rounded-full mb-3">
-                <Smartphone size={14} />
-                ZENTRO MOBILE &amp; ANDROID APP
-              </div>
-              <h2 className="text-2xl font-bold text-[#172337]">
-                Open &amp; Shop ZENTRO on Your Phone
-              </h2>
-              <p className="text-sm text-gray-600 mt-2">
-                {apkAvailable
-                  ? 'Scan the QR code with your phone camera to open in Chrome or tap Download APK to install the ZENTRO Electronics Android app.'
-                  : 'Scan the QR code with your phone camera or Google Lens to open ZENTRO Electronics directly in mobile Chrome.'}
-              </p>
-              <p className="text-xs text-blue-700 font-mono bg-blue-50 inline-block px-3 py-1.5 rounded-lg mt-3 break-all">
-                {qrTargetUrl}
-              </p>
-
-              <div className="mt-5 flex flex-wrap items-center justify-center md:justify-start gap-3">
-                {apkAvailable && (
-                  <a
-                    href="/downloads/zentro-electronics.apk"
-                    download="ZENTRO-Electronics.apk"
-                    className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-5 py-3 rounded-lg text-sm font-semibold transition"
-                  >
-                    <Download size={17} />
-                    Download Android APK
-                  </a>
-                )}
-
-                <button
-                  type="button"
-                  onClick={handleDownloadQr}
-                  className="inline-flex items-center gap-2 bg-[#172337] hover:bg-slate-800 text-white px-4 py-2.5 rounded-lg text-sm font-semibold transition"
-                >
-                  <Download size={16} />
-                  Download QR Code
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleCopyMobileUrl}
-                  className="inline-flex items-center gap-2 border border-gray-300 hover:bg-gray-50 text-gray-700 px-4 py-2.5 rounded-lg text-sm font-semibold transition"
-                >
-                  Copy Mobile Link
-                </button>
-              </div>
-            </div>
-
-            <div className="flex flex-col items-center bg-[#F1F3F6] p-4 rounded-2xl border border-gray-200 shrink-0">
-              <div className="bg-white p-3 rounded-xl shadow-xs">
-                <QRCodeCanvas
-                  id="zentro-qr-canvas"
-                  value={qrTargetUrl}
-                  size={156}
-                  level="M"
-                  includeMargin
-                />
-              </div>
-              <p className="text-xs font-semibold text-[#172337] mt-3">
-                {apkAvailable ? 'Scan to Download APK' : 'Scan to Open in Mobile Chrome'}
-              </p>
-            </div>
-          </div>
-        </section>
-      )}
 
       <StoreFooter />
     </div>
