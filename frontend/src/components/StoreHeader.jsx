@@ -1,8 +1,17 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Menu, Package, Search, ShieldCheck, ShoppingCart, UserRound, X } from 'lucide-react'
+import {
+  Menu,
+  Package,
+  Search,
+  ShieldCheck,
+  ShoppingCart,
+  Sparkles,
+  UserRound,
+  X,
+} from 'lucide-react'
 import logo from '../assets/images/zentro_logo.png'
-import { CATEGORIES } from '../constants/store'
+import { CATEGORIES, getLiveSeasonalTheme } from '../constants/store'
 
 function StoreHeader({
   searchTerm,
@@ -16,6 +25,8 @@ function StoreHeader({
 }) {
   const navigate = useNavigate()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [bgFailed, setBgFailed] = useState(false)
+  const season = getLiveSeasonalTheme()
 
   const goToDepartment = (category) => {
     setMobileMenuOpen(false)
@@ -24,101 +35,129 @@ function StoreHeader({
 
   return (
     <header className="bg-white shadow-sm sticky top-0 z-40">
-      <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
-        <Link to="/" className="flex items-center gap-2">
-          <img src={logo} alt="ZENTRO" className="h-12 w-auto object-contain" />
-        </Link>
-
-        <div className="hidden md:flex flex-1 max-w-xl relative">
-          <Search
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-            size={19}
+      <div className="relative overflow-hidden bg-[#172337] text-white">
+        {!bgFailed && (
+          <img
+            src={season.imageUrl}
+            alt=""
+            aria-hidden="true"
+            onError={() => setBgFailed(true)}
+            className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none"
           />
-          <input
-            type="text"
-            placeholder={searchPlaceholder}
-            value={searchTerm}
-            onChange={(event) => onSearchChange(event.target.value)}
-            className="w-full bg-gray-100 rounded-lg pl-10 pr-4 py-3 outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
+        )}
+        <div
+          aria-hidden="true"
+          className={`absolute inset-0 bg-gradient-to-r ${season.overlayClass} pointer-events-none`}
+        />
 
-        <div className="flex items-center gap-3 sm:gap-5">
-          {isAdmin ? (
-            <Link
-              to="/admin"
-              className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-3.5 py-2 rounded-lg text-sm font-semibold transition"
-            >
-              <ShieldCheck size={18} />
-              <span>Admin Panel</span>
-            </Link>
-          ) : (
-            <>
-              {currentUser && (
-                <Link
-                  to="/my-orders"
-                  className="hidden lg:flex items-center gap-1.5 text-gray-700 hover:text-blue-600 font-medium text-sm"
-                >
-                  <Package size={19} />
-                  <span>Orders</span>
-                </Link>
-              )}
-
+        <div className="relative z-10">
+          <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 shrink-0">
               <Link
-                to={currentUser ? '/dashboard' : '/signin'}
-                className="flex items-center gap-2 text-gray-700 hover:text-blue-600 font-medium"
+                to="/"
+                className="flex items-center gap-2 bg-white/95 px-2.5 py-1 rounded-xl shadow-sm"
               >
-                <UserRound size={21} />
-                <span className="hidden sm:inline">
-                  {currentUser ? 'Account' : 'Login'}
-                </span>
+                <img src={logo} alt="ZENTRO" className="h-10 sm:h-11 w-auto object-contain" />
               </Link>
 
+              <span className="hidden xl:inline-flex items-center gap-1.5 bg-white/15 backdrop-blur-xs border border-white/25 text-white text-xs font-semibold px-2.5 py-1 rounded-full">
+                <Sparkles size={13} className="text-yellow-300" />
+                {season.badge}
+              </span>
+            </div>
+
+            <div className="hidden md:flex flex-1 max-w-xl relative">
+              <Search
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500"
+                size={19}
+              />
+              <input
+                type="text"
+                placeholder={searchPlaceholder}
+                value={searchTerm}
+                onChange={(event) => onSearchChange(event.target.value)}
+                className="w-full bg-white/95 text-[#172337] placeholder:text-gray-500 rounded-lg pl-10 pr-4 py-3 shadow-sm outline-none focus:ring-2 focus:ring-yellow-300"
+              />
+            </div>
+
+            <div className="flex items-center gap-3 sm:gap-5">
+              {isAdmin ? (
+                <Link
+                  to="/admin"
+                  className="flex items-center gap-2 bg-white hover:bg-blue-50 text-[#172337] px-3.5 py-2 rounded-lg text-sm font-semibold shadow-sm transition"
+                >
+                  <ShieldCheck size={18} />
+                  <span>Admin Panel</span>
+                </Link>
+              ) : (
+                <>
+                  {currentUser && (
+                    <Link
+                      to="/my-orders"
+                      className="hidden lg:flex items-center gap-1.5 text-white hover:text-yellow-300 font-medium text-sm drop-shadow-xs"
+                    >
+                      <Package size={19} />
+                      <span>Orders</span>
+                    </Link>
+                  )}
+
+                  <Link
+                    to={currentUser ? '/dashboard' : '/signin'}
+                    className="flex items-center gap-2 text-white hover:text-yellow-300 font-medium drop-shadow-xs"
+                  >
+                    <UserRound size={21} />
+                    <span className="hidden sm:inline">
+                      {currentUser ? 'Account' : 'Login'}
+                    </span>
+                  </Link>
+
+                  <button
+                    onClick={() => {
+                      if (!currentUser) {
+                        navigate('/signin')
+                        return
+                      }
+                      onOpenCart()
+                    }}
+                    className="relative flex items-center gap-2 text-white hover:text-yellow-300 font-medium drop-shadow-xs"
+                  >
+                    <ShoppingCart size={22} />
+                    <span className="hidden sm:inline">Cart</span>
+                    {cartCount > 0 && (
+                      <span className="absolute -top-2 -right-3 bg-red-500 text-white text-xs rounded-full min-w-5 h-5 flex items-center justify-center px-1">
+                        {cartCount}
+                      </span>
+                    )}
+                  </button>
+                </>
+              )}
+
               <button
-                onClick={() => {
-                  if (!currentUser) {
-                    navigate('/signin')
-                    return
-                  }
-                  onOpenCart()
-                }}
-                className="relative flex items-center gap-2 text-gray-700 hover:text-blue-600 font-medium"
+                onClick={() => setMobileMenuOpen((prev) => !prev)}
+                className="md:hidden text-white p-1.5 rounded-lg bg-white/15 hover:bg-white/25"
+                aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+                aria-expanded={mobileMenuOpen}
               >
-                <ShoppingCart size={22} />
-                <span className="hidden sm:inline">Cart</span>
-                {cartCount > 0 && (
-                  <span className="absolute -top-2 -right-3 bg-red-500 text-white text-xs rounded-full min-w-5 h-5 flex items-center justify-center px-1">
-                    {cartCount}
-                  </span>
-                )}
+                {mobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
               </button>
-            </>
-          )}
+            </div>
+          </div>
 
-          <button
-            onClick={() => setMobileMenuOpen((prev) => !prev)}
-            className="md:hidden text-gray-700 p-1 rounded-lg hover:bg-gray-100"
-            aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
-            aria-expanded={mobileMenuOpen}
-          >
-            {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
-          </button>
-        </div>
-      </div>
-
-      <div className="md:hidden px-4 pb-3">
-        <div className="relative">
-          <Search
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-            size={18}
-          />
-          <input
-            type="text"
-            placeholder={searchPlaceholder}
-            value={searchTerm}
-            onChange={(event) => onSearchChange(event.target.value)}
-            className="w-full bg-gray-100 rounded-lg pl-10 pr-4 py-2.5 outline-none"
-          />
+          <div className="md:hidden px-4 pb-3 space-y-2">
+            <div className="relative">
+              <Search
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"
+                size={18}
+              />
+              <input
+                type="text"
+                placeholder={searchPlaceholder}
+                value={searchTerm}
+                onChange={(event) => onSearchChange(event.target.value)}
+                className="w-full bg-white/95 text-[#172337] placeholder:text-gray-500 rounded-lg pl-10 pr-4 py-2.5 shadow-sm outline-none focus:ring-2 focus:ring-yellow-300"
+              />
+            </div>
+          </div>
         </div>
       </div>
 
