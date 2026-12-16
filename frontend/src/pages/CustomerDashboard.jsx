@@ -15,6 +15,7 @@ import {
   MapPin,
 } from 'lucide-react'
 import { supabase } from '../supabaseClient'
+import StoreFooter from '../components/StoreFooter'
 import { formatPrice } from '../constants/store'
 
 function CustomerDashboard({ user }) {
@@ -573,9 +574,7 @@ function CustomerDashboard({ user }) {
         </div>
       </div>
 
-      <footer className="text-center text-sm text-gray-500 py-6">
-        © {new Date().getFullYear()} ZENTRO Electronics. All rights reserved.
-      </footer>
+      <StoreFooter />
     </div>
   )
 }

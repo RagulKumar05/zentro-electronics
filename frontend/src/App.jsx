@@ -9,6 +9,7 @@ import {
   useLocation,
   useNavigate,
   useParams,
+  useSearchParams,
 } from 'react-router-dom'
 import { Capacitor } from '@capacitor/core'
 import { App as CapApp } from '@capacitor/app'
@@ -33,6 +34,7 @@ import {
   DEPARTMENTS,
   formatPrice,
   getDiscount,
+  matchesProductSearch,
 } from './constants/store'
 import { supabase } from './supabaseClient'
 
@@ -80,6 +82,7 @@ const NoticeBanner = ({ notice, onClose }) => {
 
 function HomePage() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const {
     products,
     loadingProducts,
@@ -106,23 +109,85 @@ function HomePage() {
     removeCartItem,
   } = useStorefront()
 
-  const [searchTerm, setSearchTerm] = useState('')
+  const searchTerm = searchParams.get('q') || ''
 
-  const filteredProducts = products.filter((product) => {
-    const search = searchTerm.toLowerCase()
+  const handleSearchChange = (value) => {
+    setSearchParams(value ? { q: value } : {}, { replace: true })
+  }
 
-    return (
-      product.name?.toLowerCase().includes(search) ||
-      product.brand?.toLowerCase().includes(search) ||
-      product.category?.toLowerCase().includes(search)
-    )
-  })
+  const trimmedSearch = searchTerm.trim()
+  const filteredProducts = products.filter((product) =>
+    matchesProductSearch(product, trimmedSearch)
+  )
+
+  const productsSection = (
+    <section
+      id="products"
+      className={`max-w-7xl mx-auto px-4 ${trimmedSearch ? 'pt-6' : 'mt-12'}`}
+    >
+      <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
+        <div>
+          <h2 className="text-2xl font-bold text-[#172337]">
+            {trimmedSearch
+              ? `Search Results (${filteredProducts.length})`
+              : 'Featured Products'}
+          </h2>
+          <p className="text-sm text-gray-500 mt-1">
+            {trimmedSearch
+              ? `Showing products matching "${trimmedSearch}".`
+              : 'Explore our latest electronics and accessories.'}
+          </p>
+        </div>
+
+        {trimmedSearch && (
+          <button
+            onClick={() => handleSearchChange('')}
+            className="text-sm text-blue-600 font-semibold"
+          >
+            Clear Search
+          </button>
+        )}
+      </div>
+
+      {loadingProducts ? (
+        <div className="text-center py-16 text-gray-500">
+          Loading products...
+        </div>
+      ) : filteredProducts.length === 0 ? (
+        <div className="bg-white rounded-xl p-10 text-center">
+          <Package size={40} className="mx-auto text-gray-300 mb-3" />
+          <p className="font-semibold text-gray-700">No products found</p>
+          <p className="text-sm text-gray-500 mt-1">
+            Try another search keyword or browse a department below.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+          {filteredProducts.map((product) => (
+            <ProductCard
+              key={product.id}
+              product={product}
+              isSaved={wishlistIds.includes(product.id)}
+              wishlistLoading={wishlistLoadingId === product.id}
+              cartLoading={cartActionId === product.id}
+              buyLoading={buyActionId === product.id}
+              ratingStats={reviewStatsByProduct[product.id]}
+              onToggleWishlist={handleWishlist}
+              onAddToCart={handleAddToCart}
+              onBuyNow={handleBuyNow}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  )
 
   return (
     <div className="min-h-screen bg-[#F1F3F6]">
       <StoreHeader
         searchTerm={searchTerm}
-        onSearchChange={setSearchTerm}
+        onSearchChange={handleSearchChange}
+        products={products}
         currentUser={currentUser}
         isAdmin={isAdmin}
         cartCount={cartCount}
@@ -135,6 +200,8 @@ function HomePage() {
           <NoticeBanner notice={notice} onClose={() => showNotice('')} />
         </div>
       )}
+
+      {trimmedSearch && productsSection}
 
       {/* HERO SECTION */}
       <section className="max-w-7xl mx-auto px-4 pt-6">
@@ -201,59 +268,7 @@ function HomePage() {
         </div>
       </section>
 
-      {/* PRODUCTS */}
-      <section id="products" className="max-w-7xl mx-auto px-4 mt-12">
-        <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
-          <div>
-            <h2 className="text-2xl font-bold text-[#172337]">
-              {searchTerm ? 'Search Results' : 'Featured Products'}
-            </h2>
-            <p className="text-sm text-gray-500 mt-1">
-              Explore our latest electronics and accessories.
-            </p>
-          </div>
-
-          {searchTerm && (
-            <button
-              onClick={() => setSearchTerm('')}
-              className="text-sm text-blue-600 font-semibold"
-            >
-              Clear Search
-            </button>
-          )}
-        </div>
-
-        {loadingProducts ? (
-          <div className="text-center py-16 text-gray-500">
-            Loading products...
-          </div>
-        ) : filteredProducts.length === 0 ? (
-          <div className="bg-white rounded-xl p-10 text-center">
-            <Package size={40} className="mx-auto text-gray-300 mb-3" />
-            <p className="font-semibold text-gray-700">No products found</p>
-            <p className="text-sm text-gray-500 mt-1">
-              Try another search.
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-            {filteredProducts.map((product) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                isSaved={wishlistIds.includes(product.id)}
-                wishlistLoading={wishlistLoadingId === product.id}
-                cartLoading={cartActionId === product.id}
-                buyLoading={buyActionId === product.id}
-                ratingStats={reviewStatsByProduct[product.id]}
-                onToggleWishlist={handleWishlist}
-                onAddToCart={handleAddToCart}
-                onBuyNow={handleBuyNow}
-              />
-            ))}
-          </div>
-        )}
-      </section>
+      {!trimmedSearch && productsSection}
 
       <CartDrawer
         open={cartOpen}
@@ -408,11 +423,8 @@ function DepartmentPageContent({ decodedCategory }) {
       maxPrice.trim() !== '' ? Number(maxPrice) : (preset?.max ?? null)
 
     const filtered = categoryProducts.filter((product) => {
-      if (search) {
-        const matchesSearch =
-          product.name?.toLowerCase().includes(search) ||
-          product.brand?.toLowerCase().includes(search)
-        if (!matchesSearch) return false
+      if (search && !matchesProductSearch(product, search)) {
+        return false
       }
 
       if (selectedBrands.length > 0) {
@@ -670,8 +682,9 @@ function DepartmentPageContent({ decodedCategory }) {
       <StoreHeader
         searchTerm={searchTerm}
         onSearchChange={setSearchTerm}
-        searchPlaceholder={`Search in ${decodedCategory}...`}
+        searchPlaceholder={`Search in ${decodedCategory} or all products...`}
         activeCategory={departmentInfo?.name || decodedCategory}
+        products={products}
         currentUser={currentUser}
         isAdmin={isAdmin}
         cartCount={cartCount}
@@ -848,12 +861,22 @@ function DepartmentPageContent({ decodedCategory }) {
                     : 'Check back soon or explore other departments.'}
                 </p>
                 {activeFilterCount > 0 || searchTerm ? (
-                  <button
-                    onClick={clearAllFilters}
-                    className="mt-4 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg text-sm font-semibold"
-                  >
-                    Clear All Filters
-                  </button>
+                  <div className="mt-4 flex flex-wrap justify-center gap-3">
+                    {searchTerm.trim() && (
+                      <Link
+                        to={`/?q=${encodeURIComponent(searchTerm.trim())}`}
+                        className="bg-[#172337] hover:bg-slate-800 text-white px-5 py-2 rounded-lg text-sm font-semibold"
+                      >
+                        Search All Departments
+                      </Link>
+                    )}
+                    <button
+                      onClick={clearAllFilters}
+                      className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg text-sm font-semibold"
+                    >
+                      Clear All Filters
+                    </button>
+                  </div>
                 ) : (
                   <Link
                     to="/"
@@ -1638,17 +1661,7 @@ function ProductDetailsPage() {
         </div>
       </main>
 
-      <footer className="bg-[#172337] text-white mt-12 py-7">
-        <div className="max-w-7xl mx-auto px-4 text-center">
-          <p className="font-semibold">ZENTRO Electronics</p>
-          <p className="text-xs text-gray-400 mt-2">
-            Your World. Your Technology.
-          </p>
-          <p className="text-xs text-gray-500 mt-3">
-            © {new Date().getFullYear()} ZENTRO Electronics. All rights reserved.
-          </p>
-        </div>
-      </footer>
+      <StoreFooter />
     </div>
   )
 }

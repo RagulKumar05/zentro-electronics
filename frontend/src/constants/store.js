@@ -126,6 +126,28 @@ export const getLiveSeasonalTheme = (date = new Date()) => {
 export const formatPrice = (price) =>
   Number(price || 0).toLocaleString('en-IN')
 
+export const matchesProductSearch = (product, query) => {
+  const tokens = (query || '')
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+
+  if (tokens.length === 0) return true
+
+  const haystack = [
+    product?.name,
+    product?.brand,
+    product?.category,
+    product?.description,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+
+  return tokens.every((token) => haystack.includes(token))
+}
+
 export const getDiscount = (mrp, offerPrice) => {
   const original = Number(mrp)
   const selling = Number(offerPrice)

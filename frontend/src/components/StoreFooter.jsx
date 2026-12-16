@@ -43,14 +43,48 @@ function StoreFooter() {
         <div>
           <h3 className="font-bold mb-4">Contact Us</h3>
           <div className="space-y-3 text-sm text-gray-300">
-            <p className="flex items-center gap-2">
-              <Mail size={16} /> support@zentro.com
+            <p className="flex items-start gap-2">
+              <Mail size={16} className="shrink-0 mt-0.5 text-blue-400" />
+              <span>
+                <span className="text-gray-400">Email: </span>
+                <a
+                  href="mailto:support@zentro-demo.com"
+                  className="text-gray-200 hover:text-blue-400 break-all"
+                >
+                  support@zentro-demo.com
+                </a>
+              </span>
             </p>
-            <p className="flex items-center gap-2">
-              <Phone size={16} /> Contact support
+            <p className="flex items-start gap-2">
+              <Mail size={16} className="shrink-0 mt-0.5 text-blue-400" />
+              <span>
+                <span className="text-gray-400">Sales email: </span>
+                <a
+                  href="mailto:sales@zentro-demo.com"
+                  className="text-gray-200 hover:text-blue-400 break-all"
+                >
+                  sales@zentro-demo.com
+                </a>
+              </span>
             </p>
-            <p className="flex items-center gap-2">
-              <MapPin size={16} /> India
+            <p className="flex items-start gap-2">
+              <Phone size={16} className="shrink-0 mt-0.5 text-blue-400" />
+              <span>
+                <span className="text-gray-400">Phone: </span>
+                <a
+                  href="tel:+919876543210"
+                  className="text-gray-200 hover:text-blue-400"
+                >
+                  +91 9876543210
+                </a>
+              </span>
+            </p>
+            <p className="flex items-start gap-2">
+              <MapPin size={16} className="shrink-0 mt-0.5 text-blue-400" />
+              <span>
+                <span className="text-gray-400">Location: </span>
+                Coimbatore, Tamil Nadu, India
+              </span>
             </p>
           </div>
         </div>
